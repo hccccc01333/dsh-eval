@@ -1,20 +1,52 @@
+<p align="center"><img src=".github/readme/hero.svg" alt="dsh-eval: Compare runs, case by case" width="100%"></p>
+
 # dsh-eval
 
-English | [中文](README.zh.md)
+Run the same benchmark cases against two DeepSeek Harness profiles. See which cases improved or regressed, and open the recorded traces to inspect what happened.
 
-**Agent Evaluation Platform for [deepseek-harness](https://github.com/deepseek-ai/deepseek-harness).**
+**[Install and run an example](#quick-start)** · [See more output examples](#what-it-looks-like) · [中文](README.zh.md)
+
+<img src="assets/dashboard.png" alt="Example dashboard with a paired comparison, confirmed case changes and calibration" width="820">
+
+One `benchmark.yaml` in; JSON results and a Markdown report out. The dashboard above is an example of the output, not a claim that one model always wins.
 
 [![npm version](https://img.shields.io/npm/v/dsh-eval)](https://www.npmjs.com/package/dsh-eval)
 [![CI](https://github.com/hccccc01333/dsh-eval/actions/workflows/ci.yml/badge.svg)](https://github.com/hccccc01333/dsh-eval/actions/workflows/ci.yml)
 [![license](https://img.shields.io/github/license/hccccc01333/dsh-eval)](LICENSE)
 
-![dsh-eval — evidence-grade agent evaluation](https://raw.githubusercontent.com/hccccc01333/dsh-eval/master/assets/hero.png)
+---
 
-Run benchmarks against headless `dsh` profiles, harvest persisted session logs as traces, fold automatic metrics, grade task success and tool selection, and report or compare runs — one `benchmark.yaml` in, one JSON run + Markdown report out.
+## Quick start
 
-> **Why this exists:** an accuracy number without its uncertainty, paired evidence and provenance is a guess. dsh-eval makes every claim in a report auditable down to the trial, the prompt and the benchmark file hash.
+Install the package directly:
 
-> The dsh ecosystem already has observability and debugging tools (`dsh-trace`, `dsh-tps`, `dsh-context-doctor`). dsh-eval fills the missing slot: **an evaluation platform**.
+```sh
+pnpm add dsh-eval
+dsh plugin --profile eval add dsh-eval
+```
+
+The npm package targets the official `@deepseek-ai/*` releases (`0.1.0-rc.6` peers), and this workspace resolves the same versions, so a clone builds against exactly what consumers install — no harness checkout to link:
+
+```sh
+git clone https://github.com/hccccc01333/dsh-eval.git
+cd dsh-eval
+pnpm install
+pnpm --filter dsh-eval build
+pnpm --filter dsh-eval test
+```
+
+Running benchmarks needs a `dsh` launcher; `pnpm test` does not (the suite is keyless, with a fake `dsh` and recorded session-log fixtures):
+
+```sh
+dsh plugin --profile eval add dsh-eval
+cp examples/minimal-benchmark.yaml benchmark.yaml  # self-contained, no fixtures needed
+dsh eval validate benchmark.yaml
+dsh eval run benchmark.yaml --out run-v1.json
+dsh eval report run-v1.json --brief
+dsh eval run benchmark.yaml --out run-v2.json
+dsh eval compare run-v1.json run-v2.json
+dsh eval import codex ~/.codex/sessions/.../session.jsonl --out codex-run.json
+```
 
 ## Highlights
 
@@ -81,38 +113,6 @@ Progress lines are bounded and control-character safe, every command refuses an 
 `dsh-eval@0.5.40` · 466 tests · 100% statement/branch/function/line coverage on `src` · typecheck clean · CI on Linux and Windows.
 
 Installable since `0.3.1`: the `0.3.0` tarball omitted the runtime modules its entry imports, so every install failed with `ERR_MODULE_NOT_FOUND`. See [CHANGELOG.md](CHANGELOG.md).
-
-## Quick start
-
-Install the package directly:
-
-```sh
-pnpm add dsh-eval
-dsh plugin --profile eval add dsh-eval
-```
-
-The npm package targets the official `@deepseek-ai/*` releases (`0.1.0-rc.6` peers), and this workspace resolves the same versions, so a clone builds against exactly what consumers install — no harness checkout to link:
-
-```sh
-git clone https://github.com/hccccc01333/dsh-eval.git
-cd dsh-eval
-pnpm install
-pnpm --filter dsh-eval build
-pnpm --filter dsh-eval test
-```
-
-Running benchmarks needs a `dsh` launcher; `pnpm test` does not (the suite is keyless, with a fake `dsh` and recorded session-log fixtures):
-
-```sh
-dsh plugin --profile eval add dsh-eval
-cp examples/minimal-benchmark.yaml benchmark.yaml  # self-contained, no fixtures needed
-dsh eval validate benchmark.yaml
-dsh eval run benchmark.yaml --out run-v1.json
-dsh eval report run-v1.json --brief
-dsh eval run benchmark.yaml --out run-v2.json
-dsh eval compare run-v1.json run-v2.json
-dsh eval import codex ~/.codex/sessions/.../session.jsonl --out codex-run.json
-```
 
 ## Benchmark document
 
@@ -220,3 +220,5 @@ changes), and the manual OIDC identity check.
 ## License
 
 MIT
+
+<sub>[Project icon · SVG](.github/readme/icon.svg)</sub>
