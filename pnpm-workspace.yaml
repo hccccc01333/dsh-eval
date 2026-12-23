@@ -18,6 +18,11 @@
 # default: it cannot be installed from a bare clone.
 packages:
   - packages/eval
+# koffi ships platform prebuilds through its optional @koromix packages; its
+# install script only attempts a local rebuild. Mark it intentionally ignored
+# so pnpm 11 does not fail frozen-lockfile installs over the unapproved script.
+ignoredBuiltDependencies:
+  - koffi
 minimumReleaseAgeExclude:
   - '@deepseek-ai/dsh-agent@0.3.0-rc.5'
   - '@deepseek-ai/dsh-attachment@0.3.0-rc.5'
