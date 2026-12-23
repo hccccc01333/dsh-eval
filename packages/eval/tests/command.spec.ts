@@ -1007,12 +1007,12 @@ describe('dsh-eval execution entry', () => {
     writeFileSync(benchmarkPath, 'name: notools\nmodel: m\ncases:\n  - id: a\n    prompt: p\n')
     const logPath = join(dir, 'session.jsonl')
     writeFileSync(logPath, [
-      '{"type":"session","version":0,"id":"s","createdAt":1,"delegationDepth":0}',
-      '{"seq":0,"type":"turn/start","time":0,"data":{"turn":0}}',
-      '{"seq":1,"type":"step/start","time":1,"data":{"turn":0,"step":0}}',
-      '{"seq":2,"type":"assistant/message","time":10,"data":{"turn":0,"step":0,"message":{"id":"m","role":"assistant","content":[{"type":"text","text":"ok"}],"source":{"kind":"model"}}}}',
-      '{"seq":3,"type":"step/end","time":11,"data":{"turn":0,"step":0}}',
-      '{"seq":4,"type":"turn/end","time":12,"data":{"turn":0,"reason":{"kind":"completed"}}}',
+      '{"type":"session","version":4,"id":"s","createdAt":1,"isSeeded":false,"delegationDepth":0}',
+      '{"seq":0,"type":"turn/start","time":0,"data":{"turn":1}}',
+      '{"seq":1,"type":"step/start","time":1,"data":{"turn":1,"step":1}}',
+      '{"seq":2,"type":"assistant/message","time":10,"surfaceOp":"append","data":{"turn":1,"step":1,"message":{"id":"m","role":"assistant","content":[{"type":"text","text":"ok"}],"source":{"kind":"model","provider":"deepseek","model":"m"}},"stream":[]}}',
+      '{"seq":3,"type":"step/end","time":11,"data":{"turn":1,"step":1}}',
+      '{"seq":4,"type":"turn/end","time":12,"data":{"turn":1,"reason":{"kind":"completed"}}}',
       '',
     ].join('\n'))
     const outPath = join(dir, 'run.json')

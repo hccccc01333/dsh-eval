@@ -24,6 +24,12 @@ export interface SegmentDelta {
   judgeScoreDelta: number | null
   /** Same delta after normalizing each run by its judge scale, in 0..1. */
   judgeScoreRateDelta: number | null
+  /** Tool-selection rate delta in percentage points; null without both sides. */
+  toolSelectionDelta: number | null
+  /** Mean cost-per-trial delta in USD; null without both sides. */
+  costUsdDelta: number | null
+  /** Mean latency-per-trial delta in ms; null without both sides. */
+  latencyMsDelta: number | null
 }
 
 function delta(before: number | null | undefined, after: number | null | undefined): number | null {
@@ -46,6 +52,9 @@ export function compareSegments(baseline: EvalRun, candidate: EvalRun): SegmentD
       taskSuccessDelta: delta(base?.taskSuccessRate, cand?.taskSuccessRate),
       judgeScoreDelta: delta(base?.judgeScoreMean, cand?.judgeScoreMean),
       judgeScoreRateDelta: delta(base?.judgeScoreRate, cand?.judgeScoreRate),
+      toolSelectionDelta: delta(base?.toolSelectionAccuracyRate, cand?.toolSelectionAccuracyRate),
+      costUsdDelta: delta(base?.costUsdMean, cand?.costUsdMean),
+      latencyMsDelta: delta(base?.latencyMsMean, cand?.latencyMsMean),
     }
   })
 }
@@ -75,16 +84,21 @@ function signed(value: number | null, scale = 1, suffix = ''): string {
   return `${scaled >= 0 ? '+' : ''}${scaled.toFixed(1)}${suffix}`
 }
 
+function money(value: number | null): string {
+  if (value === null) return '–'
+  return `${value >= 0 ? '+' : ''}$${value.toFixed(6)}`
+}
+
 /** Render aligned segment deltas as a markdown table. */
 export function renderSegmentComparison(deltas: SegmentDelta[]): string {
   const lines = [
     '## Segment comparison',
     '',
-    '| tag | baseline task | candidate task | Δ task | baseline score | candidate score | Δ score | Δ score % |',
-    '| --- | --- | --- | --- | --- | --- | --- | --- |',
+    '| tag | baseline task | candidate task | Δ task | baseline score | candidate score | Δ score | Δ score % | Δ tool | Δ cost/trial | Δ latency/trial |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
   ]
   for (const item of deltas) {
-    lines.push(`| ${escapeMarkdown(item.tag)} | ${rate(item.baseline?.taskSuccessRate)} | ${rate(item.candidate?.taskSuccessRate)} | ${signed(item.taskSuccessDelta, 100, 'pp')} | ${score(item.baseline?.judgeScoreMean)} | ${score(item.candidate?.judgeScoreMean)} | ${signed(item.judgeScoreDelta)} | ${signed(item.judgeScoreRateDelta, 100, 'pp')} |`)
+    lines.push(`| ${escapeMarkdown(item.tag)} | ${rate(item.baseline?.taskSuccessRate)} | ${rate(item.candidate?.taskSuccessRate)} | ${signed(item.taskSuccessDelta, 100, 'pp')} | ${score(item.baseline?.judgeScoreMean)} | ${score(item.candidate?.judgeScoreMean)} | ${signed(item.judgeScoreDelta)} | ${signed(item.judgeScoreRateDelta, 100, 'pp')} | ${signed(item.toolSelectionDelta, 100, 'pp')} | ${money(item.costUsdDelta)} | ${signed(item.latencyMsDelta, 1, ' ms')} |`)
   }
   return `${lines.join('\n')}\n`
 }

@@ -148,6 +148,40 @@ describe('dsh-eval cross-harness import', () => {
     expect(trace.events.filter(event => event.type === 'assistant/message')).toHaveLength(2)
   })
 
+  it('advertises a Codex function call that follows no assistant message', () => {
+    const log = [
+      '{"type":"response_item","payload":{"type":"message","role":"user","content":"hi"}}',
+      '{"type":"response_item","payload":{"type":"function_call","call_id":"c9","name":"bash","arguments":"{}"}}',
+      '{"type":"response_item","payload":{"type":"function_call_output","call_id":"c9","output":"ok"}}',
+    ].join('\n')
+    const trace = importCodexLog(log, 'x.jsonl')
+    expect(trace.events.filter(event => event.type === 'assistant/message')).toHaveLength(1)
+    expect(trace.events.filter(event => event.type === 'tool/call')[0]?.data.name).toBe('bash')
+    expect(trace.events.filter(event => event.type === 'tool/result')).toHaveLength(1)
+  })
+
+  it('advertises a Codex tool output that has no recorded call', () => {
+    const log = [
+      '{"type":"response_item","payload":{"type":"message","role":"user","content":"hi"}}',
+      '{"type":"response_item","payload":{"type":"function_call_output","call_id":"ghost","output":"out"}}',
+    ].join('\n')
+    const trace = importCodexLog(log, 'x.jsonl')
+    expect(trace.events.filter(event => event.type === 'tool/call').map(event => event.data.callId)).toEqual(['ghost'])
+    expect(trace.events.filter(event => event.type === 'tool/result')).toHaveLength(1)
+  })
+
+  it('advertises a Claude tool result with neither an id nor a recorded tool_use', () => {
+    const log = [
+      '{"type":"user","message":{"role":"user","content":"hi"}}',
+      '{"type":"user","message":{"role":"user","content":[{"type":"tool_result","content":"ok"}]}}',
+    ].join('\n')
+    const trace = importClaudeLog(log, 'x.jsonl')
+    const calls = trace.events.filter(event => event.type === 'tool/call')
+    expect(calls).toHaveLength(1)
+    expect(calls[0]?.data.callId).toBe('claude-call-1')
+    expect(trace.events.filter(event => event.type === 'tool/result')).toHaveLength(1)
+  })
+
   it('falls back to a stable synthetic session id', () => {
     const trace = importCodexLog('{"type":"response_item","payload":{"type":"message","role":"user","content":"x"}}', '---')
     expect(String(trace.sessionId)).toBe('imported')

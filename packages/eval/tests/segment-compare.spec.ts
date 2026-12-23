@@ -74,7 +74,7 @@ describe('renderSegmentComparison', () => {
     )
     const markdown = renderSegmentComparison(deltas)
     expect(markdown).toContain('## Segment comparison')
-    expect(markdown).toContain('| hard  evil  | 0.0% | 100.0% | +100.0pp | – | – | – | – |')
+    expect(markdown).toContain('| hard  evil  | 0.0% | 100.0% | +100.0pp | – | – | – | – | – | – | – |')
   })
 
   it('strips terminal control bytes from hostile tags', () => {
@@ -94,8 +94,8 @@ describe('renderSegmentComparison', () => {
       run([scored(['only-after'], false, 2)]),
     )
     const markdown = renderSegmentComparison(deltas)
-    expect(markdown).toContain('| only-after | – | 0.0% | – | – | 2.0 | – | – |')
-    expect(markdown).toContain('| only-before | 100.0% | – | – | 7.0 | – | – | – |')
+    expect(markdown).toContain('| only-after | – | 0.0% | – | – | 2.0 | – | – | – | – | – |')
+    expect(markdown).toContain('| only-before | 100.0% | – | – | 7.0 | – | – | – | – | – | – |')
   })
 
   it('renders negative score deltas and machine-readable JSON', () => {
@@ -109,6 +109,7 @@ describe('renderSegmentComparison', () => {
     const json = JSON.parse(renderSegmentComparisonJson(deltas))
     expect(json[0]).toMatchObject({
       tag: 'hard', taskSuccessDelta: -1, judgeScoreDelta: -3, judgeScoreRateDelta: null,
+      toolSelectionDelta: null, costUsdDelta: null, latencyMsDelta: null,
     })
   })
 
@@ -121,5 +122,31 @@ describe('renderSegmentComparison', () => {
     expect(deltas[0]?.judgeScoreDelta).toBe(52)
     expect(deltas[0]?.judgeScoreRateDelta).toBeCloseTo(-0.2, 10)
     expect(renderSegmentComparison(deltas)).toContain('-20.0pp')
+  })
+
+  it('reports tool-selection, cost and latency deltas for both runs', () => {
+    const metrics = (costUsd: number, latencyMs: number) => ({
+      turns: 1, steps: 1, toolCalls: 1, toolResults: 1, toolSuccess: 1,
+      toolSuccessRate: 1, invalidToolCalls: 0, retries: 0,
+      tokens: { inputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 0 },
+      totalTokens: 1, contextTokens: 1, llmMs: 1, toolMs: 1, ttftMs: 1,
+      latencyMs, costUsd,
+    })
+    const before = run([trial('a', {
+      tags: ['hard'], grade: { taskSuccess: true, toolSelectionAccuracy: true },
+      metrics: metrics(0.003, 900),
+    })])
+    const after = run([trial('b', {
+      tags: ['hard'], grade: { taskSuccess: true, toolSelectionAccuracy: false },
+      metrics: metrics(0.001, 1200),
+    })])
+    const deltas = compareSegments(before, after)
+    expect(deltas[0]?.toolSelectionDelta).toBe(-1)
+    expect(deltas[0]?.costUsdDelta).toBeCloseTo(-0.002, 10)
+    expect(deltas[0]?.latencyMsDelta).toBe(300)
+    expect(renderSegmentComparison(deltas)).toContain('| -100.0pp | $-0.002000 | +300.0 ms |')
+    const rising = compareSegments(after, before)
+    expect(rising[0]?.costUsdDelta).toBeCloseTo(0.002, 10)
+    expect(renderSegmentComparison(rising)).toContain('| +100.0pp | +$0.002000 | -300.0 ms |')
   })
 })

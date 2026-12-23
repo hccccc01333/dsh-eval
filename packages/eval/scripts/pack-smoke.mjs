@@ -42,9 +42,6 @@ const RELATIVE_IMPORT = /\b(?:from|import)\s*\(?\s*['"](\.[^'"]+)['"]/gu
 /** Runtime exports the entry must expose for the bundle to mount. */
 const EXPECTED_ENTRY_EXPORTS = ['apply', 'executeEval', 'inject', 'internals', 'name', 'resolveJudgeChat']
 
-/** Runtime exports the `./invariant` subpath must expose. */
-const EXPECTED_INVARIANT_EXPORTS = ['apply', 'inject', 'name']
-
 /** Collected failures; a non-empty list exits nonzero. */
 const failures = []
 
@@ -159,10 +156,8 @@ function importPackedEntry(files) {
       join(scratch, 'probe.mjs'),
       [
         "const entry = await import('dsh-eval')",
-        "const invariant = await import('dsh-eval/invariant')",
         'process.stdout.write(JSON.stringify({',
         '  entry: Object.keys(entry).sort(),',
-        '  invariant: Object.keys(invariant).sort(),',
         '}))',
       ].join('\n'),
     )
@@ -234,7 +229,6 @@ for (const prefix of new Set(wildcardPrefixes)) {
 try {
   const probe = importPackedEntry(files)
   checkExports('the entry point', probe.entry, EXPECTED_ENTRY_EXPORTS)
-  checkExports('dsh-eval/invariant', probe.invariant, EXPECTED_INVARIANT_EXPORTS)
   if (failures.length === 0) process.stdout.write('packed entry imports cleanly through its exports map\n')
 } catch (error) {
   fail(`importing the packed entry failed: ${error instanceof Error ? error.message : String(error)}`)

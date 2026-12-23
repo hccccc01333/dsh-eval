@@ -7,7 +7,7 @@
  * @module dsh-eval/metrics
  */
 
-import { isTokenDelta } from '@deepseek-ai/dsh-llm/message'
+import { assistantStreamFirstTokenTime } from '@deepseek-ai/dsh-llm'
 // Type-only import carries the llm-retry session-event augmentation into the
 // fold's switch; the retry event is durable but plugin-merged.
 import type {} from '@deepseek-ai/dsh-llm-retry/types'
@@ -44,7 +44,7 @@ interface FoldState {
   llmMs: number
   toolMs: number
   ttftMs: number
-  openStep: { turn: number; step: number; start: number; firstToken: number | null } | null
+  openStep: { turn: number; step: number; start: number } | null
   pendingCalls: Map<string, number>
   firstTime: number | null
   lastTime: number | null
@@ -93,21 +93,14 @@ export function foldMetrics(events: readonly SessionEvent[]): EvalCaseMetrics {
           turn: event.data.turn,
           step: event.data.step,
           start: event.time,
-          firstToken: null,
         }
         break
-      case 'assistant/chunk': {
-        const open = state.openStep
-        if (open === null || open.turn !== event.data.turn || open.step !== event.data.step
-          || open.firstToken !== null || !isTokenDelta(event.data.chunk)) break
-        state.openStep = { ...open, firstToken: event.time }
-        break
-      }
       case 'assistant/message': {
         const open = state.openStep
         if (open === null || open.turn !== event.data.turn || open.step !== event.data.step) break
         state.llmMs += Math.max(0, event.time - open.start)
-        if (open.firstToken !== null) state.ttftMs += Math.max(0, open.firstToken - open.start)
+        const firstToken = assistantStreamFirstTokenTime(event.data.stream)
+        if (firstToken !== undefined) state.ttftMs += Math.max(0, firstToken - open.start)
         if (event.data.usage !== undefined) addUsage(state.tokens, event.data.usage)
         state.openStep = null
         break
@@ -118,7 +111,7 @@ export function foldMetrics(events: readonly SessionEvent[]): EvalCaseMetrics {
         break
       case 'tool/result': {
         state.toolResults += 1
-        if (event.data.message.content.at(0)?.isError !== true) state.toolSuccess += 1
+        if (event.data.message.isError !== true) state.toolSuccess += 1
         if (event.data.error !== undefined) state.invalidToolCalls += 1
         const dispatched = state.pendingCalls.get(String(event.data.message.source.callId))
         if (dispatched !== undefined) {

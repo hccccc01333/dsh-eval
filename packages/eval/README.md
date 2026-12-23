@@ -294,10 +294,11 @@ replay:
 ```
 
 The directory holds one tree per trial named `<caseId>-<trial>/`, with child
-logs riding alongside: `recorded/fix-tests-001-1/session.jsonl`. A missing
+logs riding alongside: `recorded/fix-tests-001-1/session.v4.jsonl`. A missing
 fixture fails that trial, and `judge` cannot be combined with `replay` in one
-run. The npm release of the replay plugin lags the source workspace, so replay
-runs require a source-mode harness checkout. Trace paths are re-read from the
+run. The replay plugin ships with the dsh release (declared as the
+`@deepseek-ai/dsh-llm-replay` peer dependency), so a 0.3.x harness mounts it
+directly. Trace paths are re-read from the
 report during re-judging and must be absolute `.jsonl` files inside `tempRoot`,
 so an edited report cannot make the judge ship an arbitrary local file to an
 LLM.

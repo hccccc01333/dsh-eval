@@ -11,63 +11,135 @@ import {
 import { parseSessionLog } from '../src/trace.ts'
 import type { BenchmarkCase, BenchmarkJudge, EvalTrace } from '../src/types.ts'
 
-const TRACE_TEXT = [
-  '{"type":"session","version":0,"id":"s","createdAt":1,"delegationDepth":0}',
-  '{"seq":0,"type":"user/message","time":1,"data":{"id":"u","role":"user","content":[{"type":"text","text":"task"}]}}',
-  '{"seq":1,"type":"assistant/message","time":2,"data":{"turn":0,"step":0,"message":{"id":"a","role":"assistant","content":[{"type":"text","text":"final answer here"}],"source":{"kind":"model"}}}}',
-  '{"seq":2,"type":"tool/call","time":3,"data":{"turn":0,"step":0,"callId":"c1","name":"bash","arguments":"{}"}}',
-  '{"seq":3,"type":"tool/result","time":4,"data":{"turn":0,"step":0,"message":{"id":"r","role":"user","content":[{"type":"tool-result","text":"x","isError":false}],"source":{"kind":"tool","callId":"c1"}}}}',
-  '',
-].join('\n')
+const HEADER = '{"type":"session","version":4,"id":"s","createdAt":1,"isSeeded":false,"delegationDepth":0}'
+const MODEL_SOURCE = { kind: 'model', provider: 'deepseek', model: 'm' }
+
+interface LogRow {
+  type: string
+  time: number
+  data: unknown
+  surfaceOp?: 'append'
+}
+
+function logText(rows: LogRow[]): string {
+  return [HEADER, ...rows.map((row, seq) => JSON.stringify({ seq, ...row })), ''].join('\n')
+}
+
+function assistantMessage(time: number, content: unknown[], stream: unknown[] = []): LogRow {
+  return {
+    type: 'assistant/message',
+    time,
+    surfaceOp: 'append',
+    data: {
+      turn: 1,
+      step: 1,
+      message: { id: `a-${time}`, role: 'assistant', content, source: MODEL_SOURCE },
+      stream,
+    },
+  }
+}
+
+function toolResultRow(time: number, callId: string, isError: boolean, extra: Record<string, unknown> = {}): LogRow {
+  return {
+    type: 'tool/result',
+    time,
+    surfaceOp: 'append',
+    data: {
+      turn: 1,
+      step: 1,
+      message: {
+        id: `r-${time}`,
+        role: 'tool',
+        content: [{ type: 'text', text: 'x' }],
+        source: { kind: 'tool', callId },
+        toolCallId: callId,
+        isError,
+      },
+      ...extra,
+    },
+  }
+}
 
 function trace(): EvalTrace {
-  return parseSessionLog(TRACE_TEXT)
+  return parseSessionLog(logText([
+    { type: 'turn/start', time: 1, data: { turn: 1 } },
+    {
+      type: 'user/message',
+      time: 2,
+      surfaceOp: 'append',
+      data: { id: 'u', role: 'user', content: [{ type: 'text', text: 'task' }], source: { kind: 'user' } },
+    },
+    { type: 'step/start', time: 3, data: { turn: 1, step: 1 } },
+    assistantMessage(4, [
+      { type: 'text', text: 'final answer here' },
+      { type: 'tool-call', id: 'c1', name: 'bash', arguments: '{}' },
+    ]),
+    { type: 'tool/call', time: 5, data: { turn: 1, step: 1, callId: 'c1', name: 'bash', arguments: '{}' } },
+    toolResultRow(6, 'c1', false),
+    { type: 'step/end', time: 7, data: { turn: 1, step: 1 } },
+    { type: 'turn/end', time: 8, data: { turn: 1, reason: { kind: 'completed' } } },
+  ]))
 }
 
 function emptyTrace(): EvalTrace {
-  return parseSessionLog([
-    '{"type":"session","version":0,"id":"s","createdAt":1,"delegationDepth":0}',
-    '{"seq":0,"type":"user/message","time":1,"data":{"id":"u","role":"user","content":[{"type":"text","text":"task"}]}}',
-    '{"seq":1,"type":"turn/end","time":2,"data":{"turn":0,"reason":{"kind":"completed"}}}',
-    '',
-  ].join('\n'))
+  return parseSessionLog(logText([
+    { type: 'turn/start', time: 1, data: { turn: 1 } },
+    {
+      type: 'user/message',
+      time: 2,
+      surfaceOp: 'append',
+      data: { id: 'u', role: 'user', content: [{ type: 'text', text: 'task' }], source: { kind: 'user' } },
+    },
+    { type: 'turn/end', time: 3, data: { turn: 1, reason: { kind: 'completed' } } },
+  ]))
 }
 
 function failureTrace(): EvalTrace {
-  return parseSessionLog([
-    '{"type":"session","version":0,"id":"s","createdAt":1,"delegationDepth":0}',
-    '{"seq":0,"type":"tool/call","time":1,"data":{"turn":0,"step":0,"callId":"c1","name":"web_search","arguments":"{}"}}',
-    '{"seq":1,"type":"tool/result","time":2,"data":{"turn":0,"step":0,"message":{"id":"r","role":"user","content":[{"type":"tool-result","text":"x","isError":true}],"source":{"kind":"tool","callId":"c1"}},"error":{"code":"INTERNAL"}}}',
-    '{"seq":2,"type":"llm/retry","time":3,"data":{"retryId":"r1","turn":0,"step":0,"retry":1,"provider":"deepseek","failure":{"code":"RATE_LIMITED"}}}',
-    '',
-  ].join('\n'))
+  return parseSessionLog(logText([
+    { type: 'turn/start', time: 1, data: { turn: 1 } },
+    { type: 'step/start', time: 2, data: { turn: 1, step: 1 } },
+    assistantMessage(3, [{ type: 'tool-call', id: 'c1', name: 'web_search', arguments: '{}' }]),
+    {
+      type: 'tool/call',
+      time: 4,
+      data: { turn: 1, step: 1, callId: 'c1', name: 'web_search', arguments: '{}' },
+    },
+    toolResultRow(5, 'c1', true, { error: { name: 'ToolError', code: 'INTERNAL' } }),
+  ]))
 }
 
 function duplicateToolsTrace(): EvalTrace {
-  return parseSessionLog([
-    '{"type":"session","version":0,"id":"s","createdAt":1,"delegationDepth":0}',
-    '{"seq":0,"type":"tool/call","time":1,"data":{"turn":0,"step":0,"callId":"c1","name":"bash","arguments":"{}"}}',
-    '{"seq":1,"type":"tool/call","time":2,"data":{"turn":0,"step":0,"callId":"c2","name":"bash","arguments":"{}"}}',
-    '',
-  ].join('\n'))
+  return parseSessionLog(logText([
+    { type: 'turn/start', time: 1, data: { turn: 1 } },
+    { type: 'step/start', time: 2, data: { turn: 1, step: 1 } },
+    assistantMessage(3, [
+      { type: 'tool-call', id: 'c1', name: 'bash', arguments: '{}' },
+      { type: 'tool-call', id: 'c2', name: 'bash', arguments: '{}' },
+    ]),
+    { type: 'tool/call', time: 4, data: { turn: 1, step: 1, callId: 'c1', name: 'bash', arguments: '{}' } },
+    { type: 'tool/call', time: 5, data: { turn: 1, step: 1, callId: 'c2', name: 'bash', arguments: '{}' } },
+  ]))
 }
 
 /** A one-event trace whose final assistant answer is exactly `answer`. */
 function traceWithAnswer(answer: string): EvalTrace {
-  return parseSessionLog([
-    '{"type":"session","version":0,"id":"s","createdAt":1,"delegationDepth":0}',
-    `{"seq":0,"type":"assistant/message","time":2,"data":{"turn":0,"step":0,"message":{"id":"a","role":"assistant","content":[{"type":"text","text":${JSON.stringify(answer)}}],"source":{"kind":"model"}}}}`,
-    '',
-  ].join('\n'))
+  return parseSessionLog(logText([
+    { type: 'turn/start', time: 1, data: { turn: 1 } },
+    { type: 'step/start', time: 2, data: { turn: 1, step: 1 } },
+    assistantMessage(3, [{ type: 'text', text: answer }]),
+    { type: 'step/end', time: 4, data: { turn: 1, step: 1 } },
+    { type: 'turn/end', time: 5, data: { turn: 1, reason: { kind: 'completed' } } },
+  ]))
 }
 
 /** A trace whose only tool call has the given (possibly hostile) name. */
 function traceWithToolName(name: string): EvalTrace {
-  return parseSessionLog([
-    '{"type":"session","version":0,"id":"s","createdAt":1,"delegationDepth":0}',
-    `{"seq":0,"type":"tool/call","time":1,"data":{"turn":0,"step":0,"callId":"c1","name":${JSON.stringify(name)},"arguments":"{}"}}`,
-    '',
-  ].join('\n'))
+  return parseSessionLog(logText([
+    { type: 'turn/start', time: 1, data: { turn: 1 } },
+    { type: 'step/start', time: 2, data: { turn: 1, step: 1 } },
+    assistantMessage(3, [{ type: 'tool-call', id: 'c1', name, arguments: '{}' }]),
+    { type: 'tool/call', time: 4, data: { turn: 1, step: 1, callId: 'c1', name, arguments: '{}' } },
+  ]))
 }
 
 function caseValue(overrides: Partial<BenchmarkCase> = {}): BenchmarkCase {
@@ -95,17 +167,27 @@ describe('dsh-eval judge', () => {
   it('counts invalid tool calls and retries', () => {
     const summary = summarizeTrace(failureTrace())
     expect(summary).toContain('invalid tool calls: 1')
-    expect(summary).toContain('llm retries: 1')
+    const retryTrace: EvalTrace = {
+      sessionId: 's' as EvalTrace['sessionId'],
+      createdAt: 1,
+      events: [{ seq: 0, type: 'llm/retry', time: 1, data: {} } as unknown as EvalTrace['events'][number]],
+    }
+    expect(summarizeTrace(retryTrace)).toContain('llm retries: 1')
   })
 
   it('deduplicates tool names and skips non-text answer blocks', () => {
     const deduped = summarizeTrace(duplicateToolsTrace())
     expect(deduped).toContain('tools called: bash')
-    const withReasoning = parseSessionLog([
-      '{"type":"session","version":0,"id":"s","createdAt":1,"delegationDepth":0}',
-      '{"seq":0,"type":"assistant/message","time":2,"data":{"turn":0,"step":0,"message":{"id":"a","role":"assistant","content":[{"type":"reasoning","text":"think"},{"type":"text","text":"answer"}],"source":{"kind":"model"}}}}',
-      '',
-    ].join('\n'))
+    const withReasoning = parseSessionLog(logText([
+      { type: 'turn/start', time: 1, data: { turn: 1 } },
+      { type: 'step/start', time: 2, data: { turn: 1, step: 1 } },
+      assistantMessage(3, [
+        { type: 'reasoning', text: 'think' },
+        { type: 'text', text: 'answer' },
+      ]),
+      { type: 'step/end', time: 4, data: { turn: 1, step: 1 } },
+      { type: 'turn/end', time: 5, data: { turn: 1, reason: { kind: 'completed' } } },
+    ]))
     expect(summarizeTrace(withReasoning)).toContain('final answer: answer')
   })
 

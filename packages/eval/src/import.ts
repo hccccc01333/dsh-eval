@@ -24,6 +24,8 @@ const BASE_MS = 1_700_000_000_000
 interface ParsedEvent {
   type: string
   data: unknown
+  /** V4 surface-bearing rows carry an explicit append/replacement marker. */
+  surfaceOp?: 'append'
 }
 
 /** Join an external-log line's timestamp (ISO or epoch) with a synthetic offset. */
@@ -62,11 +64,70 @@ function sessionIdFrom(source: string): string {
 /** Assemble parsed events into a validated trace with contiguous seqs. */
 function assembleTrace(events: readonly ParsedEvent[], id: string): EvalTrace {
   const lines = [
-    JSON.stringify({ type: 'session', version: 0, id, createdAt: eventTime(0), delegationDepth: 0 }),
-    ...events.map((event, index) => JSON.stringify({ seq: index, time: eventTime(index + 1), type: event.type, data: event.data })),
+    JSON.stringify({
+      type: 'session',
+      version: 4,
+      id,
+      createdAt: eventTime(0),
+      isSeeded: false,
+      delegationDepth: 0,
+    }),
+    ...events.map((event, index) => JSON.stringify({
+      seq: index,
+      time: eventTime(index + 1),
+      type: event.type,
+      data: event.data,
+      ...(event.surfaceOp === undefined ? {} : { surfaceOp: event.surfaceOp }),
+    })),
     '',
   ]
   return parseSessionLog(lines.join('\n'))
+}
+
+/** Synthesize one v4 assistant message row, optionally advertising tool calls. */
+function assistantRow(turn: number, step: number, id: string, content: unknown[]): ParsedEvent {
+  return {
+    type: 'assistant/message',
+    surfaceOp: 'append',
+    data: {
+      turn,
+      step,
+      message: {
+        id,
+        role: 'assistant',
+        content,
+        source: { kind: 'model', provider: 'imported', model: 'imported' },
+      },
+      stream: [],
+    },
+  }
+}
+
+/** Synthesize one v4 tool result row from an external log entry. */
+function toolResultRow(
+  turn: number,
+  step: number,
+  id: string,
+  callId: string,
+  output: string,
+  isError: boolean,
+): ParsedEvent {
+  return {
+    type: 'tool/result',
+    surfaceOp: 'append',
+    data: {
+      turn,
+      step,
+      message: {
+        id,
+        role: 'tool',
+        content: [{ type: 'text', text: output }],
+        source: { kind: 'tool', callId },
+        toolCallId: callId,
+        isError,
+      },
+    },
+  }
 }
 
 /** Close the current synthesized turn with step/end and turn/end. */
@@ -96,6 +157,8 @@ export function importCodexLog(text: string, source: string): EvalTrace {
   let callCounter = 0
   let resultCounter = 0
   let messageCounter = 0
+  const advertised = new Set<string>()
+  let lastAssistant: { turn: number; step: number; content: unknown[] } | null = null
   const close = (): void => {
     open = closeTurn(events, turn, step, open)
   }
@@ -114,12 +177,13 @@ export function importCodexLog(text: string, source: string): EvalTrace {
     if (payload.type === 'message' && payload.role === 'user') {
       close()
       turn += 1
-      step = 0
+      step = 1
       open = true
       messageCounter += 1
       events.push({ type: 'turn/start', data: { turn } })
       events.push({
         type: 'user/message',
+        surfaceOp: 'append',
         data: {
           id: `user-${messageCounter}`,
           role: 'user',
@@ -130,44 +194,40 @@ export function importCodexLog(text: string, source: string): EvalTrace {
       events.push({ type: 'step/start', data: { turn, step } })
     } else if (payload.type === 'message' && payload.role === 'assistant') {
       messageCounter += 1
-      events.push({
-        type: 'assistant/message',
-        data: {
-          turn,
-          step,
-          message: {
-            id: `assistant-${messageCounter}`,
-            role: 'assistant',
-            content: [{ type: 'text', text: textOf(payload.content) }],
-            source: { kind: 'model' },
-          },
-        },
-      })
+      const content: unknown[] = [
+        { type: 'text', text: textOf(payload.content) },
+      ]
+      events.push(assistantRow(turn, step, `assistant-${messageCounter}`, content))
+      lastAssistant = { turn, step, content }
     } else if (payload.type === 'function_call') {
       callCounter += 1
       const callId = typeof payload.call_id === 'string' ? payload.call_id : `codex-call-${callCounter}`
       const name = typeof payload.name === 'string' ? payload.name : 'tool'
       const argumentsText = typeof payload.arguments === 'string' ? payload.arguments : '{}'
+      const block = { type: 'tool-call', id: callId, name, arguments: argumentsText }
+      if (lastAssistant !== null && lastAssistant.turn === turn && lastAssistant.step === step) {
+        lastAssistant.content.push(block)
+      } else {
+        const content = [block]
+        events.push(assistantRow(turn, step, `assistant-tool-${callCounter}`, content))
+        lastAssistant = { turn, step, content }
+      }
+      advertised.add(callId)
       events.push({ type: 'tool/call', data: { turn, step, callId, name, arguments: argumentsText } })
     } else if (payload.type === 'function_call_output') {
       // Fallback ids pair by occurrence order: a call and its output each
       // increment their own counter, so two missing call_id values both get N.
       resultCounter += 1
       const callId = typeof payload.call_id === 'string' ? payload.call_id : `codex-call-${resultCounter}`
+      if (!advertised.has(callId)) {
+        events.push(assistantRow(turn, step, `assistant-tool-${callId}`, [
+          { type: 'tool-call', id: callId, name: 'tool', arguments: '{}' },
+        ]))
+        events.push({ type: 'tool/call', data: { turn, step, callId, name: 'tool', arguments: '{}' } })
+        advertised.add(callId)
+      }
       const output = textOf(payload.output ?? payload.content)
-      events.push({
-        type: 'tool/result',
-        data: {
-          turn,
-          step,
-          message: {
-            id: `tool-result-${resultCounter}`,
-            role: 'user',
-            content: [{ type: 'tool-result', text: output, isError: payload.is_error === true }],
-            source: { kind: 'tool', callId },
-          },
-        },
-      })
+      events.push(toolResultRow(turn, step, `tool-result-${resultCounter}`, callId, output, payload.is_error === true))
     }
   }
   close()
@@ -194,6 +254,8 @@ export function importClaudeLog(text: string, source: string): EvalTrace {
   let step = 0
   let open = false
   let messageCounter = 0
+  let autoCall = 0
+  const advertised = new Set<string>()
   const close = (): void => {
     open = closeTurn(events, turn, step, open)
   }
@@ -214,12 +276,13 @@ export function importClaudeLog(text: string, source: string): EvalTrace {
     if (row.type === 'user' && !isToolResultUser(content)) {
       close()
       turn += 1
-      step = 0
+      step = 1
       open = true
       messageCounter += 1
       events.push({ type: 'turn/start', data: { turn } })
       events.push({
         type: 'user/message',
+        surfaceOp: 'append',
         data: {
           id: `user-${messageCounter}`,
           role: 'user',
@@ -231,47 +294,35 @@ export function importClaudeLog(text: string, source: string): EvalTrace {
       continue
     }
     if (row.type === 'assistant') {
+      const messageBlocks: unknown[] = []
+      const calls: Array<{ callId: string; name: string; argumentsText: string }> = []
       if (typeof content === 'string') {
-        messageCounter += 1
-        events.push({
-          type: 'assistant/message',
-          data: {
-            turn,
-            step,
-            message: {
-              id: `assistant-${messageCounter}`,
-              role: 'assistant',
-              content: [{ type: 'text', text: content }],
-              source: { kind: 'model' },
-            },
-          },
-        })
+        messageBlocks.push({ type: 'text', text: content })
       } else {
         for (const block of Array.isArray(content) ? content : []) {
           if (typeof block !== 'object' || block === null) continue
           const item = block as Record<string, unknown>
           if (item.type === 'text') {
-            messageCounter += 1
-            events.push({
-              type: 'assistant/message',
-              data: {
-                turn,
-                step,
-                message: {
-                  id: `assistant-${messageCounter}`,
-                  role: 'assistant',
-                  content: [{ type: 'text', text: typeof item.text === 'string' ? item.text : '' }],
-                  source: { kind: 'model' },
-                },
-              },
-            })
+            messageBlocks.push({ type: 'text', text: typeof item.text === 'string' ? item.text : '' })
           } else if (item.type === 'tool_use') {
-            const callId = typeof item.id === 'string' ? item.id : `claude-call-${messageCounter}`
+            const callId = typeof item.id === 'string' ? item.id : `claude-call-${++autoCall}`
             const name = typeof item.name === 'string' ? item.name : 'tool'
             const argumentsText = JSON.stringify(item.input ?? {})
-            events.push({ type: 'tool/call', data: { turn, step, callId, name, arguments: argumentsText } })
+            messageBlocks.push({ type: 'tool-call', id: callId, name, arguments: argumentsText })
+            calls.push({ callId, name, argumentsText })
           }
         }
+      }
+      if (messageBlocks.length > 0) {
+        messageCounter += 1
+        events.push(assistantRow(turn, step, `assistant-${messageCounter}`, messageBlocks))
+      }
+      for (const call of calls) {
+        advertised.add(call.callId)
+        events.push({
+          type: 'tool/call',
+          data: { turn, step, callId: call.callId, name: call.name, arguments: call.argumentsText },
+        })
       }
       continue
     }
@@ -279,20 +330,19 @@ export function importClaudeLog(text: string, source: string): EvalTrace {
     // above already excluded non-tool-result content.
     const blocks = content as readonly Record<string, unknown>[]
     for (const item of blocks) {
-      const callId = typeof item.tool_use_id === 'string' ? item.tool_use_id : `claude-call-${messageCounter}`
-      events.push({
-        type: 'tool/result',
-        data: {
-          turn,
-          step,
-          message: {
-            id: `tool-result-${messageCounter}`,
-            role: 'user',
-            content: [{ type: 'tool-result', text: textOf(item.content), isError: item.is_error === true }],
-            source: { kind: 'tool', callId },
-          },
-        },
-      })
+      let callId = typeof item.tool_use_id === 'string' ? item.tool_use_id : ''
+      if (callId === '') {
+        const pending = [...advertised]
+        callId = pending.length > 0 ? pending[pending.length - 1]! : `claude-call-${++autoCall}`
+      }
+      if (!advertised.has(callId)) {
+        events.push(assistantRow(turn, step, `assistant-tool-${callId}`, [
+          { type: 'tool-call', id: callId, name: 'tool', arguments: '{}' },
+        ]))
+        events.push({ type: 'tool/call', data: { turn, step, callId, name: 'tool', arguments: '{}' } })
+        advertised.add(callId)
+      }
+      events.push(toolResultRow(turn, step, `tool-result-${messageCounter}`, callId, textOf(item.content), item.is_error === true))
     }
   }
   close()

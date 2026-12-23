@@ -694,10 +694,10 @@ describe('dsh-eval HTML dashboard', () => {
     ] })
     const html = renderDashboard([baseline, candidate])
     const block = html.slice(html.indexOf('<h2>Segment deltas</h2>'))
-    expect(block).toContain('<td>hard</td><td>0.0%</td><td>100.0%</td><td>+100.0pp</td><td>4.0</td><td>6.0</td><td>+2.0</td><td>–</td>')
-    expect(block).toContain('<td>new</td><td>–</td><td>0.0%</td><td>–</td><td>–</td><td>2.0</td><td>–</td><td>–</td>')
-    expect(block).toContain('<td>old</td><td>100.0%</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td>')
-    expect(block).toContain('<td>slipped</td><td>100.0%</td><td>0.0%</td><td>-100.0pp</td><td>8.0</td><td>5.0</td><td>-3.0</td><td>–</td>')
+    expect(block).toContain('<td>hard</td><td>0.0%</td><td>100.0%</td><td>+100.0pp</td><td>4.0</td><td>6.0</td><td>+2.0</td><td>–</td><td>–</td><td>–</td><td>–</td>')
+    expect(block).toContain('<td>new</td><td>–</td><td>0.0%</td><td>–</td><td>–</td><td>2.0</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td>')
+    expect(block).toContain('<td>old</td><td>100.0%</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td>')
+    expect(block).toContain('<td>slipped</td><td>100.0%</td><td>0.0%</td><td>-100.0pp</td><td>8.0</td><td>5.0</td><td>-3.0</td><td>–</td><td>–</td><td>–</td><td>–</td>')
   })
 
   it('renders normalized segment judge deltas when both scales are recorded', () => {
@@ -715,5 +715,26 @@ describe('dsh-eval HTML dashboard', () => {
     const html = renderDashboard([before, after])
     expect(html).toContain('Δ score %')
     expect(html).toContain('<td>8.0</td><td>60.0</td><td>+52.0</td><td>-20.0pp</td>')
+  })
+
+  it('renders tool, cost and latency deltas in two-run segment tables', () => {
+    const metrics = (costUsd: number, latencyMs: number) => ({ ...METRICS, costUsd, latencyMs })
+    const tagged = (caseId: string, toolSelectionAccuracy: boolean, costUsd: number, latencyMs: number) => ({
+      caseId, trial: 1, status: 'completed' as const, exitCode: 0, timedOut: false,
+      tags: ['hard'],
+      grade: { taskSuccess: true, toolSelectionAccuracy },
+      metrics: metrics(costUsd, latencyMs),
+    })
+    const html = renderDashboard([
+      buildRun({ cases: [tagged('a', true, 0.003, 900)] }),
+      buildRun({ cases: [tagged('b', false, 0.001, 1200)] }),
+    ])
+    const block = html.slice(html.indexOf('<h2>Segment deltas</h2>'))
+    expect(block).toContain('<td>-100.0pp</td><td>-$0.002000</td><td>+300.0 ms</td>')
+    const rising = renderDashboard([
+      buildRun({ cases: [tagged('a', true, 0.001, 900)] }),
+      buildRun({ cases: [tagged('b', false, 0.003, 1200)] }),
+    ])
+    expect(rising).toContain('<td>-100.0pp</td><td>+$0.002000</td><td>+300.0 ms</td>')
   })
 })

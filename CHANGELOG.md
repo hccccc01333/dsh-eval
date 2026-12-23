@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.5.41 - 2026-12-23
+
+### Changed
+
+- Compatibility with `@deepseek-ai/dsh` 0.3.0-rc.5 (also verified on rc.4):
+  session logs are decoded
+  through the published format catalog (current v4 plus historical-format
+  migration), log discovery accepts `session.v<N>.jsonl` as well as legacy
+  `session.jsonl`, and TTFT reads the v4 embedded
+  `assistant/message.stream` instead of the removed `assistant/chunk` event.
+- Removed the `./invariant` companion and the `@deepseek-ai/dsh-invariants`
+  dependency (`dsh-invariants` was removed in dsh 0.2.0-rc.2).
+- The per-trial overlay no longer passes the removed JSONL `packChunks`
+  option and keeps `compression: none`.
+- Cross-harness import (Codex / Claude Code) now synthesizes current-format
+  v4 traces.
+- Added `@deepseek-ai/dsh-llm-replay`,
+  `@deepseek-ai/dsh-session-persistence-jsonl` and
+  `@deepseek-ai/dsh-session-format-catalog` to the peer dependencies and
+  declared `engines.dsh: ^0.3.0-rc.5`.
+
 ## 0.5.40 — 2026-11-27
 
 ### Added

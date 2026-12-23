@@ -89,6 +89,11 @@ function cost(value: number | null): string {
   return value === null ? '–' : `$${value.toFixed(6)}`
 }
 
+/** Format a signed USD delta, or a dash when either side had no cost. */
+function costDelta(value: number | null): string {
+  return value === null ? '–' : `${value >= 0 ? '+' : '-'}$${Math.abs(value).toFixed(6)}`
+}
+
 /** Render a metric as a summary card. */
 function card(label: string, value: string, note: string): string {
   return `<div class="card"><span class="label">${esc(label)}</span><strong>${esc(value)}</strong><span class="note">${esc(note)}</span></div>`
@@ -218,10 +223,13 @@ function renderComparison(a: EvalRun, b: EvalRun): string {
     scoreOrDash(item.candidate?.judgeScoreMean ?? null),
     signedOrDash(item.judgeScoreDelta),
     signedOrDash(item.judgeScoreRateDelta, 100, 'pp'),
+    signedOrDash(item.toolSelectionDelta, 100, 'pp'),
+    costDelta(item.costUsdDelta),
+    signedOrDash(item.latencyMsDelta, 1, ' ms'),
   ].map(value => `<td>${esc(value)}</td>`).join(''))
   const segmentDeltaBlock = segmentRows.length === 0 ? ''
     : `<h2>Segment deltas</h2>${table(
-      ['Tag', 'A task', 'B task', 'Δ task', 'A score', 'B score', 'Δ score', 'Δ score %'],
+      ['Tag', 'A task', 'B task', 'Δ task', 'A score', 'B score', 'Δ score', 'Δ score %', 'Δ tool', 'Δ cost/trial', 'Δ latency/trial'],
       segmentRows, 'Segment deltas',
     )}`
   return `<h2>Run comparison</h2>${table(['Metric', 'A', 'B', 'B − A'], rows, 'Run comparison')}`

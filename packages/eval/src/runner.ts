@@ -83,7 +83,6 @@ function evalOverlay(replay: { file: string; childFiles: readonly string[] } | u
     '- id: session-persistence-jsonl',
     '  config:',
     "    root: !!js dshHomePath('sessions')",
-    '    packChunks: false',
     '    compression: none',
     '- id: sandbox-policy',
     '  config:',

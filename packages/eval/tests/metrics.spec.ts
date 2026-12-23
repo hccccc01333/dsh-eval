@@ -20,22 +20,22 @@ function happyTrace(): SessionEvent[] {
     event('turn/start', 0, 0, { turn: 0 }),
     event('user/message', 1, 1, { id: 'm1', role: 'user', content: [{ type: 'text', text: 'hi' }], source: { kind: 'user' } }),
     event('step/start', 2, 2, { turn: 0, step: 0 }),
-    event('assistant/chunk', 3, 12, { turn: 0, step: 0, chunk: { type: 'text-delta', index: 0, text: 'Hi' } }),
-    event('assistant/message', 4, 100, {
+    event('assistant/message', 3, 100, {
       turn: 0,
       step: 0,
       message: { id: 'm2', role: 'assistant', content: [{ type: 'text', text: 'Hi' }], source: { kind: 'model' } },
+      stream: [{ type: 'chunk', time: 12, chunk: { type: 'text-delta', index: 0, text: 'Hi' } }],
       usage: { inputTokens: 10, outputTokens: 2, cacheReadTokens: 5 },
     }),
-    event('tool/call', 5, 101, { turn: 0, step: 0, callId: 'call-1', name: 'bash', arguments: '{}' }),
-    event('tool/result', 6, 200, {
+    event('tool/call', 4, 101, { turn: 0, step: 0, callId: 'call-1', name: 'bash', arguments: '{}' }),
+    event('tool/result', 5, 200, {
       turn: 0,
       step: 0,
-      message: { id: 'm3', role: 'user', content: [{ type: 'tool-result', text: 'ok', isError: false }], source: { kind: 'tool', callId: 'call-1' } },
+      message: { id: 'm3', role: 'tool', content: [{ type: 'text', text: 'ok' }], source: { kind: 'tool', callId: 'call-1' }, toolCallId: 'call-1', isError: false },
     }),
-    event('llm/retry', 7, 300, { retryId: 'r1', turn: 0, step: 0, retry: 1 }),
-    event('step/end', 8, 301, { turn: 0, step: 0 }),
-    event('turn/end', 9, 302, { turn: 0, reason: { kind: 'completed' } }),
+    event('llm/retry', 6, 300, { retryId: 'r1', turn: 0, step: 0, retry: 1 }),
+    event('step/end', 7, 301, { turn: 0, step: 0 }),
+    event('turn/end', 8, 302, { turn: 0, reason: { kind: 'completed' } }),
   ]
 }
 
@@ -80,14 +80,14 @@ describe('dsh-eval metric folding', () => {
 
   it('counts failed and invalid tool results separately', () => {
     const trace = [
-      ...happyTrace().slice(0, 6),
-      event('tool/result', 6, 200, {
+      ...happyTrace().slice(0, 5),
+      event('tool/result', 5, 200, {
         turn: 0,
         step: 0,
-        message: { id: 'm3', role: 'user', content: [{ type: 'tool-result', text: 'nope', isError: true }], source: { kind: 'tool', callId: 'call-1' } },
+        message: { id: 'm3', role: 'tool', content: [{ type: 'text', text: 'nope' }], source: { kind: 'tool', callId: 'call-1' }, toolCallId: 'call-1', isError: true },
         error: { name: 'ToolNotFoundError', code: 'UNKNOWN_TOOL' },
       }),
-      ...happyTrace().slice(7),
+      ...happyTrace().slice(6),
     ]
     const metrics = computeMetrics(trace, PRICING)
     expect(metrics.toolSuccess).toBe(0)
@@ -99,21 +99,22 @@ describe('dsh-eval metric folding', () => {
     const trace = [
       event('turn/start', 0, 0, { turn: 0 }),
       event('step/start', 1, 2, { turn: 0, step: 0 }),
-      event('assistant/chunk', 2, 12, { turn: 0, step: 0, chunk: { type: 'text-delta', index: 0, text: '' } }),
-      event('assistant/message', 3, 100, {
+      event('assistant/message', 2, 100, {
         turn: 0,
         step: 0,
         message: { id: 'm2', role: 'assistant', content: [{ type: 'text', text: '' }], source: { kind: 'model' } },
+        stream: [],
         usage: { inputTokens: 3, outputTokens: 1 },
       }),
-      event('assistant/message', 4, 200, {
+      event('assistant/message', 3, 200, {
         turn: 9,
         step: 9,
         message: { id: 'm4', role: 'assistant', content: [{ type: 'text', text: 'stray' }], source: { kind: 'model' } },
+        stream: [],
         usage: { inputTokens: 99, outputTokens: 99 },
       }),
-      event('step/end', 5, 201, { turn: 0, step: 0 }),
-      event('turn/end', 6, 202, { turn: 0, reason: { kind: 'completed' } }),
+      event('step/end', 4, 201, { turn: 0, step: 0 }),
+      event('turn/end', 5, 202, { turn: 0, reason: { kind: 'completed' } }),
     ]
     const metrics = foldMetrics(trace)
     expect(metrics.ttftMs).toBe(0)
@@ -128,7 +129,7 @@ describe('dsh-eval metric folding', () => {
       event('tool/result', 1, 10, {
         turn: 0,
         step: 0,
-        message: { id: 'm1', role: 'user', content: [{ type: 'tool-result', text: 'orphan' }], source: { kind: 'tool', callId: 'call-x' }, isError: false },
+        message: { id: 'm1', role: 'tool', content: [{ type: 'text', text: 'orphan' }], source: { kind: 'tool', callId: 'call-x' }, toolCallId: 'call-x', isError: false },
       }),
       event('tool/call', 2, 20, { turn: 0, step: 0, callId: 'call-y', name: 'bash', arguments: '{}' }),
       event('turn/end', 3, 30, { turn: 0, reason: { kind: 'interrupted' } }),

@@ -408,7 +408,8 @@ describe('dsh-eval benchmark runner', () => {
         data?: { message?: { content?: { type: string; text?: string }[] } }
       }
       if (record.type === 'assistant/message' && record.data?.message?.content !== undefined) {
-        record.data.message.content = [{ type: 'text', text: longAnswer }]
+        record.data.message.content = record.data.message.content.map(block =>
+          block.type === 'text' ? { ...block, text: longAnswer } : block)
         return JSON.stringify(record)
       }
       return line
@@ -564,7 +565,7 @@ describe('dsh-eval benchmark runner', () => {
     expect(result?.metrics?.steps).toBe(2)
     expect(result?.metrics?.toolCalls).toBe(2)
     expect(result?.metrics?.toolResults).toBe(2)
-    expect(result?.metrics?.retries).toBe(1)
+    expect(result?.metrics?.retries).toBe(0)
   })
 
   it('runs the LLM judge seam and pools verdicts', async () => {

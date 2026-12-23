@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
-import { findPrimarySessionLog, findSessionLogs, loadTrace, mergeTraces, parseSessionLog } from '../src/trace.ts'
+import { errorText, findPrimarySessionLog, findSessionLogs, loadTrace, mergeTraces, parseSessionLog } from '../src/trace.ts'
 
 const dirs: string[] = []
 
@@ -21,28 +21,39 @@ afterEach(() => {
 
 const FIXTURE = fileURLToPath(new URL('./fixtures/session.jsonl', import.meta.url))
 
-const HEADER = '{"type":"session","version":0,"id":"session-t","createdAt":1,"delegationDepth":0}'
+const HEADER = '{"type":"session","version":4,"id":"session-t","createdAt":1,"isSeeded":false,"delegationDepth":0}'
 
 describe('dsh-eval trace parsing', () => {
-  it('parses the fixture log into a trace with contiguous events', async () => {
+  it('parses the v4 fixture log into a trace with contiguous events', async () => {
     const trace = await loadTrace(FIXTURE)
     expect(String(trace.sessionId)).toBe('session-eval-fixture')
     expect(trace.createdAt).toBe(1700000000000)
-    expect(trace.events).toHaveLength(10)
+    expect(trace.events).toHaveLength(8)
     expect(trace.events.map(event => event.type)).toEqual([
-      'turn/start', 'user/message', 'step/start', 'assistant/chunk', 'assistant/message',
-      'tool/call', 'tool/result', 'llm/retry', 'step/end', 'turn/end',
+      'turn/start', 'user/message', 'step/start', 'assistant/message',
+      'tool/call', 'tool/result', 'step/end', 'turn/end',
     ])
   })
 
-  it('expands packed chunk rows through the storage decoder', () => {
-    const packed = '{"type":"text-chunks","seq0":0,"time0":10,'
-      + '"data":{"turn":0,"step":0,"index":0,"dt":[2],"texts":["Hi","!"]}}'
-    const trace = parseSessionLog(`${HEADER}\n${packed}\n`)
-    expect(trace.events).toEqual([
-      { seq: 0, type: 'assistant/chunk', time: 10, data: { turn: 0, step: 0, chunk: { type: 'text-delta', index: 0, text: 'Hi' } } },
-      { seq: 1, type: 'assistant/chunk', time: 12, data: { turn: 0, step: 0, chunk: { type: 'text-delta', index: 0, text: '!' } } },
-    ])
+  it('keeps the embedded v4 assistant stream records intact', () => {
+    const stream = [
+      { type: 'chunk', time: 10, chunk: { type: 'text-delta', index: 0, text: 'Hi' } },
+      { type: 'chunk', time: 12, chunk: { type: 'text-delta', index: 0, text: '!' } },
+    ]
+    const log = [
+      HEADER,
+      '{"seq":0,"type":"turn/start","time":1,"data":{"turn":1}}',
+      '{"seq":1,"type":"step/start","time":2,"data":{"turn":1,"step":1}}',
+      '{"seq":2,"type":"assistant/message","time":3,"surfaceOp":"append","data":{"turn":1,"step":1,'
+        + '"message":{"id":"a1","role":"assistant","content":[{"type":"text","text":"Hi!"}],'
+        + '"source":{"kind":"model","provider":"deepseek","model":"m"}},'
+        + `"stream":${JSON.stringify(stream)}}}`,
+      '{"seq":3,"type":"step/end","time":4,"data":{"turn":1,"step":1}}',
+      '{"seq":4,"type":"turn/end","time":5,"data":{"turn":1,"reason":{"kind":"completed"}}}',
+    ].join('\n')
+    const trace = parseSessionLog(`${log}\n`)
+    expect(trace.events[2]?.type).toBe('assistant/message')
+    expect((trace.events[2] as { data: { stream: unknown } }).data.stream).toEqual(stream)
   })
 
   it('rejects an empty log', () => {
@@ -65,7 +76,22 @@ describe('dsh-eval trace parsing', () => {
 
   it('rejects a seq gap', () => {
     const row = '{"seq":5,"type":"step/end","time":2,"data":{"turn":0,"step":0}}'
-    expect(() => parseSessionLog(`${HEADER}\n${row}\n`)).toThrow('seq gap at line 2 (expected 0, got 5)')
+    expect(() => parseSessionLog(`${HEADER}\n${row}\n`)).toThrow('seq gap (expected 0, got 5)')
+  })
+
+  it('reports a relationship error raised when the restore finishes', () => {
+    const log = [
+      HEADER,
+      '{"seq":0,"type":"turn/start","time":1,"data":{"turn":1}}',
+      '{"seq":1,"type":"step/end","time":2,"data":{"turn":1,"step":1}}',
+      '',
+    ].join('\n')
+    expect(() => parseSessionLog(log)).toThrow('corrupt session log: step/end does not match an open turn and step')
+  })
+
+  it('renders both Error and non-Error thrown values as one-line messages', () => {
+    expect(errorText(new Error('boom'))).toBe('boom')
+    expect(errorText('plain failure')).toBe('plain failure')
   })
 })
 
@@ -138,11 +164,11 @@ describe('dsh-eval session-log merging', () => {
 
   it('merges traces into one timeline sorted by event time', () => {
     const primary = parseSessionLog(
-      `${HEADER}\n{"seq":0,"type":"step/end","time":10,"data":{"turn":0,"step":0}}\n`,
+      `${HEADER}\n{"seq":0,"type":"turn/start","time":10,"data":{"turn":1}}\n`,
     )
     const child = parseSessionLog(
-      '{"type":"session","version":0,"id":"child","createdAt":5,"delegationDepth":1}\n'
-      + '{"seq":0,"type":"step/end","time":20,"data":{"turn":0,"step":0}}\n',
+      '{"type":"session","version":4,"id":"child","createdAt":5,"isSeeded":false,"delegationDepth":1}\n'
+      + '{"seq":0,"type":"turn/start","time":20,"data":{"turn":1}}\n',
     )
     const merged = mergeTraces([primary, child])
     expect(String(merged.sessionId)).toBe('session-t')
@@ -152,14 +178,15 @@ describe('dsh-eval session-log merging', () => {
 
   it('breaks event-time ties by source order', () => {
     const primary = parseSessionLog(
-      `${HEADER}\n{"seq":0,"type":"step/end","time":10,"data":{"turn":0,"step":0}}\n`,
+      `${HEADER}\n{"seq":0,"type":"turn/start","time":10,"data":{"turn":1}}\n`,
     )
     const child = parseSessionLog(
-      '{"type":"session","version":0,"id":"child","createdAt":5,"delegationDepth":1}\n'
-      + '{"seq":0,"type":"step/end","time":10,"data":{"turn":1,"step":0}}\n',
+      '{"type":"session","version":4,"id":"child","createdAt":5,"isSeeded":false,"delegationDepth":1}\n'
+      + '{"seq":0,"type":"turn/start","time":10,"data":{"turn":1}}\n',
     )
     const merged = mergeTraces([primary, child])
-    expect(merged.events.filter(event => event.type === 'step/end').map(event => event.data.turn)).toEqual([0, 1])
+    expect(merged.events[0]).toBe(primary.events[0])
+    expect(merged.events[1]).toBe(child.events[0])
   })
 
   it('rejects merging zero traces', () => {

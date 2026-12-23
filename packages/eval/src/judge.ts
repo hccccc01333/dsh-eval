@@ -264,7 +264,7 @@ export function llmJudgeChat(stream: LlmRuntime['stream']): JudgeChat {
     })) {
       assembler.push(chunk)
     }
-    return assembler.message().content
+    return assembler.message({ provider: request.provider, model: request.model }).content
       .flatMap(block => block.type === 'text' ? [block.text] : [])
       .join('')
   }

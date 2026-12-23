@@ -25,13 +25,14 @@ if (mode === 'merge') {
   const childDir = join(project, 'session-child')
   mkdirSync(childDir, { recursive: true })
   writeFileSync(join(childDir, 'session.jsonl'), [
-    '{"type":"session","version":0,"id":"session-child","createdAt":1700000001000,"delegationDepth":1}',
-    '{"seq":0,"type":"turn/start","time":1700000001000,"data":{"turn":0}}',
-    '{"seq":1,"type":"step/start","time":1700000001002,"data":{"turn":0,"step":0}}',
-    '{"seq":2,"type":"tool/call","time":1700000001003,"data":{"turn":0,"step":0,"callId":"child-1","name":"bash","arguments":"{}"}}',
-    '{"seq":3,"type":"tool/result","time":1700000001100,"data":{"turn":0,"step":0,"message":{"id":"r","role":"user","content":[{"type":"tool-result","text":"ok","isError":false}],"source":{"kind":"tool","callId":"child-1"}}}}',
-    '{"seq":4,"type":"step/end","time":1700000001101,"data":{"turn":0,"step":0}}',
-    '{"seq":5,"type":"turn/end","time":1700000001102,"data":{"turn":0,"reason":{"kind":"completed"}}}',
+    '{"type":"session","version":4,"id":"session-child","createdAt":1700000001000,"isSeeded":false,"delegationDepth":1}',
+    '{"seq":0,"type":"turn/start","time":1700000001000,"data":{"turn":1}}',
+    '{"seq":1,"type":"step/start","time":1700000001002,"data":{"turn":1,"step":1}}',
+    '{"seq":2,"type":"assistant/message","time":1700000001003,"surfaceOp":"append","data":{"turn":1,"step":1,"message":{"id":"a","role":"assistant","content":[{"type":"tool-call","id":"child-1","name":"bash","arguments":"{}"}],"source":{"kind":"model","provider":"deepseek","model":"m"}},"stream":[]}}',
+    '{"seq":3,"type":"tool/call","time":1700000001003,"data":{"turn":1,"step":1,"callId":"child-1","name":"bash","arguments":"{}"}}',
+    '{"seq":4,"type":"tool/result","time":1700000001100,"surfaceOp":"append","data":{"turn":1,"step":1,"message":{"id":"r","role":"tool","content":[{"type":"text","text":"ok"}],"source":{"kind":"tool","callId":"child-1"},"toolCallId":"child-1","isError":false}}}',
+    '{"seq":5,"type":"step/end","time":1700000001101,"data":{"turn":1,"step":1}}',
+    '{"seq":6,"type":"turn/end","time":1700000001102,"data":{"turn":1,"reason":{"kind":"completed"}}}',
     '',
   ].join('\n'))
 }
