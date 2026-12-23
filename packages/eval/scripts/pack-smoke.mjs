@@ -183,7 +183,7 @@ function checkExports(label, actual, expected) {
   }
 }
 
-const manifest = JSON.parse(readFileSync(join(pkgDir, 'package.json'), 'utf8'))
+const manifest = JSON.parse(readFileSync(join(pkgDir, 'package.json'), 'utf8').replace(/^\uFEFF/u, ''))
 const { files, tarball } = packPackage()
 const packed = new Set(files)
 
