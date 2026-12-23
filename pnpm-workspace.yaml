@@ -19,10 +19,10 @@
 packages:
   - packages/eval
 # koffi ships platform prebuilds through its optional @koromix packages; its
-# install script only attempts a local rebuild. Mark it intentionally ignored
-# so pnpm 11 does not fail frozen-lockfile installs over the unapproved script.
-ignoredBuiltDependencies:
-  - koffi
+# install script only attempts a local rebuild. Deny it explicitly so pnpm 11's
+# build-approval check does not fail installs over an undecided package.
+allowBuilds:
+  koffi: false
 minimumReleaseAgeExclude:
   - '@deepseek-ai/dsh-agent@0.3.0-rc.5'
   - '@deepseek-ai/dsh-attachment@0.3.0-rc.5'
