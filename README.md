@@ -4,15 +4,28 @@
 
 Run the same benchmark cases against two DeepSeek Harness profiles. See which cases improved or regressed, and open the recorded traces to inspect what happened.
 
+**TL;DR:** Compare two DeepSeek Harness profiles case by case — one `benchmark.yaml` in; reproducible traces, paired statistics, CI gates, and a standalone HTML dashboard out.
+
+[![npm version](https://img.shields.io/npm/v/dsh-eval?style=flat-square)](https://www.npmjs.com/package/dsh-eval)
+[![GitHub release](https://img.shields.io/github/v/release/hccccc01333/dsh-eval?style=flat-square)](https://github.com/hccccc01333/dsh-eval/releases)
+[![CI](https://github.com/hccccc01333/dsh-eval/actions/workflows/ci.yml/badge.svg)](https://github.com/hccccc01333/dsh-eval/actions/workflows/ci.yml)
+[![tests](https://img.shields.io/badge/tests-472%20passed-brightgreen?style=flat-square)](https://github.com/hccccc01333/dsh-eval/actions/workflows/ci.yml)
+[![license](https://img.shields.io/github/license/hccccc01333/dsh-eval?style=flat-square)](LICENSE)
+[![node](https://img.shields.io/node/v/dsh-eval?style=flat-square)](packages/eval/package.json)
+[![DSH](https://img.shields.io/badge/DSH-%5E0.3.0--rc.5-blue?style=flat-square)](packages/eval/package.json)
+[![platform](https://img.shields.io/badge/platform-Linux%20%7C%20Windows-lightgrey?style=flat-square)](https://github.com/hccccc01333/dsh-eval/actions/workflows/ci.yml)
+[![GitHub stars](https://img.shields.io/github/stars/hccccc01333/dsh-eval?style=flat-square&logo=github&logoColor=white)](https://github.com/hccccc01333/dsh-eval?tab=stargazers)
+[![GitHub forks](https://img.shields.io/github/forks/hccccc01333/dsh-eval?style=flat-square&logo=github&logoColor=white)](https://github.com/hccccc01333/dsh-eval/forks)
+[![issues welcome](https://img.shields.io/badge/issues-welcome-brightgreen?style=flat-square)](https://github.com/hccccc01333/dsh-eval/issues)
+[![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen?style=flat-square)](https://github.com/hccccc01333/dsh-eval/pulls)
+
 **[Install and run an example](#quick-start)** · [See more output examples](#what-it-looks-like) · [中文](README.zh.md)
 
 <img src="assets/dashboard.png" alt="Example dashboard with a paired comparison, confirmed case changes and calibration" width="820">
 
 One `benchmark.yaml` in; JSON results and a Markdown report out. The dashboard above is an example of the output, not a claim that one model always wins.
 
-[![npm version](https://img.shields.io/npm/v/dsh-eval)](https://www.npmjs.com/package/dsh-eval)
-[![CI](https://github.com/hccccc01333/dsh-eval/actions/workflows/ci.yml/badge.svg)](https://github.com/hccccc01333/dsh-eval/actions/workflows/ci.yml)
-[![license](https://img.shields.io/github/license/hccccc01333/dsh-eval)](LICENSE)
+**Contents:** [Quick start](#quick-start) · [Highlights](#highlights) · [Why dsh-eval?](#why-dsh-eval-instead-of-an-ad-hoc-script) · [What it looks like](#what-it-looks-like) · [Benchmark document](#benchmark-document) · [Metrics](#metrics) · [CLI](#cli) · [Contributing & Feedback](#contributing--feedback) · [Star History](#star-history) · [License](#license)
 
 ---
 
@@ -25,7 +38,7 @@ pnpm add dsh-eval
 dsh plugin --profile eval add dsh-eval
 ```
 
-The npm package targets the official `@deepseek-ai/*` releases (`0.1.0-rc.6` peers), and this workspace resolves the same versions, so a clone builds against exactly what consumers install — no harness checkout to link:
+The npm package targets the official `@deepseek-ai/*` releases (`^0.3.0-rc.5` peers), and this workspace resolves the same versions, so a clone builds against exactly what consumers install — no harness checkout to link:
 
 ```sh
 git clone https://github.com/hccccc01333/dsh-eval.git
@@ -50,31 +63,31 @@ dsh eval import codex ~/.codex/sessions/.../session.jsonl --out codex-run.json
 
 ## Highlights
 
-- `dsh eval run benchmark.yaml` — orchestrate one headless `dsh` subprocess per case × trial
-- Trace harvesting from persisted session logs (everything a model sees is reconstructable from the log)
-- Automatic metrics: task success, tool success, tool-selection accuracy, steps, tokens, latency, cost, retry, invalid tool calls, context usage
-- Scripted grading: tool constraints (`tool`/`tools`/`toolAnyOf`/`toolRegex`/`toolNot`), check commands (`check`/`checkArgv`/`checkShell`), and `answerRegex` final-answer checks without an LLM judge
-- LLM judge: final-answer score and hallucination flags, with optional gold answers and visible judge failures
-- Subagent trace merging: child session logs fold into the trial metrics
-- Paired A/B: same-case win/lose/tie statistics across two runs
-- Paired inference: exact sign test with power/MDE floor, seeded bootstrap intervals on every mean delta, Bonferroni-corrected across the printed family, plus per-case significance to locate confirmed regressions
-- Reliability: per-case pass@1 / pass@k / pass^k, flaky-case detection, hardest-case ranking, and a strict rate that keeps timed-out/error trials in the denominator
-- Precision: seeded bootstrap intervals for single-run rates (including strict pass@1 over all trials) plus latency p50/p95, so small runs show their uncertainty
-- Agreement: judge/script concordance and Cohen's kappa, so a proxy judge can be checked against real checks
-- Parallel trials: `concurrency` / `--concurrency` runs several case × trial executions at once, results still ordered
-- Keyless replay: record once with a key, replay in CI from recorded logs
-- Cross-harness import: `dsh eval import codex|claude-code <log> --out run.json`
-- `dsh eval report run.json` — Markdown report with per-trial scores, pooled rates, reliability and precision blocks; `--brief` prints a compact terminal summary, `--json` emits all derived blocks as structured data
-- `dsh eval export run.json [--out trials.csv]` — flat trial-level CSV for spreadsheets and notebooks, with formula injection and quoting safely escaped
-- `dsh eval dashboard a.json [b.json ...] --out report.html` — standalone dark-mode-aware HTML dashboard: one run, two-run comparison (paired inference and confirmed case changes), or a leaderboard for three or more (`--metric strictPassAt1` supported, including the paired verdict against the leader), no external assets
-- `dsh eval validate benchmark.yaml [--json]` — preflight a benchmark and warn about weak evidence before spending tokens
-- `dsh eval provenance run.json benchmark.yaml [--json]` — verify the stored benchmark digest against the current YAML, prompts, workspaces and replay inputs; a mismatch or missing digest exits 1
-- `dsh eval leaderboard a.json b.json c.json` — rank any number of runs by task success with gap-to-leader and a Bonferroni-corrected paired verdict against the leader; `--metric strictPassAt1` ranks by the error-inclusive rate instead, and `--json` supports automation
-- `dsh eval gate candidate.json --baseline base.json --max-drop 0.05 [--max-segment-drop 0.02] [--require-significance] [--json]` — CI quality and resource-budget gate; significance mode only fails on statistically confirmed regressions, and `--max-segment-drop` catches a regression concentrated in one case tag even when the pooled rate is flat
-- `dsh eval compare v1.json v2.json` — signed `B - A` table plus paired inference; `--json` for structured output
-- `dsh eval rejudge run.json --out rejudged.json` — re-judge stored traces with a new judge model or rubric, without re-running the agent; a recorded SHA-256 trace digest rejects tampered logs
-- `dsh eval reproduce run.json benchmark.yaml --out replay.json` — replay a recorded run with its seed and overrides, refuse a changed benchmark digest, and print before/after completion and success rates; `--json` emits the comparison for automation
-- `dsh eval segments base.json candidate.json` — per-tag deltas for task success and judge score across two runs; `--json` and `--out` supported
+- 🏃 `dsh eval run benchmark.yaml` — orchestrate one headless `dsh` subprocess per case × trial
+- 🧵 Trace harvesting from persisted session logs (everything a model sees is reconstructable from the log)
+- 📊 Automatic metrics: task success, tool success, tool-selection accuracy, steps, tokens, latency, cost, retry, invalid tool calls, context usage
+- ✅ Scripted grading: tool constraints (`tool`/`tools`/`toolAnyOf`/`toolRegex`/`toolNot`), check commands (`check`/`checkArgv`/`checkShell`), and `answerRegex` final-answer checks without an LLM judge
+- ⚖️ LLM judge: final-answer score and hallucination flags, with optional gold answers and visible judge failures
+- 🧬 Subagent trace merging: child session logs fold into the trial metrics
+- 🆚 Paired A/B: same-case win/lose/tie statistics across two runs
+- 📐 Paired inference: exact sign test with power/MDE floor, seeded bootstrap intervals on every mean delta, Bonferroni-corrected across the printed family, plus per-case significance to locate confirmed regressions
+- 🛡️ Reliability: per-case pass@1 / pass@k / pass^k, flaky-case detection, hardest-case ranking, and a strict rate that keeps timed-out/error trials in the denominator
+- 🎯 Precision: seeded bootstrap intervals for single-run rates (including strict pass@1 over all trials) plus latency p50/p95, so small runs show their uncertainty
+- 🤝 Agreement: judge/script concordance and Cohen's kappa, so a proxy judge can be checked against real checks
+- ⚡ Parallel trials: `concurrency` / `--concurrency` runs several case × trial executions at once, results still ordered
+- 🔁 Keyless replay: record once with a key, replay in CI from recorded logs
+- 🔌 Cross-harness import: `dsh eval import codex|claude-code <log> --out run.json`
+- 📝 `dsh eval report run.json` — Markdown report with per-trial scores, pooled rates, reliability and precision blocks; `--brief` prints a compact terminal summary, `--json` emits all derived blocks as structured data
+- 📤 `dsh eval export run.json [--out trials.csv]` — flat trial-level CSV for spreadsheets and notebooks, with formula injection and quoting safely escaped
+- 🖥️ `dsh eval dashboard a.json [b.json ...] --out report.html` — standalone dark-mode-aware HTML dashboard: one run, two-run comparison (paired inference and confirmed case changes), or a leaderboard for three or more (`--metric strictPassAt1` supported, including the paired verdict against the leader), no external assets
+- 🔎 `dsh eval validate benchmark.yaml [--json]` — preflight a benchmark and warn about weak evidence before spending tokens
+- 🔏 `dsh eval provenance run.json benchmark.yaml [--json]` — verify the stored benchmark digest against the current YAML, prompts, workspaces and replay inputs; a mismatch or missing digest exits 1
+- 🏆 `dsh eval leaderboard a.json b.json c.json` — rank any number of runs by task success with gap-to-leader and a Bonferroni-corrected paired verdict against the leader; `--metric strictPassAt1` ranks by the error-inclusive rate instead, and `--json` supports automation
+- 🚦 `dsh eval gate candidate.json --baseline base.json --max-drop 0.05 [--max-segment-drop 0.02] [--require-significance] [--json]` — CI quality and resource-budget gate; significance mode only fails on statistically confirmed regressions, and `--max-segment-drop` catches a regression concentrated in one case tag even when the pooled rate is flat
+- 📈 `dsh eval compare v1.json v2.json` — signed `B - A` table plus paired inference; `--json` for structured output
+- ♻️ `dsh eval rejudge run.json --out rejudged.json` — re-judge stored traces with a new judge model or rubric, without re-running the agent; a recorded SHA-256 trace digest rejects tampered logs
+- 🧪 `dsh eval reproduce run.json benchmark.yaml --out replay.json` — replay a recorded run with its seed and overrides, refuse a changed benchmark digest, and print before/after completion and success rates; `--json` emits the comparison for automation
+- 🧩 `dsh eval segments base.json candidate.json` — per-tag deltas for task success and judge score across two runs; `--json` and `--out` supported
 
 ## Why dsh-eval instead of an ad-hoc script
 
@@ -110,7 +123,7 @@ Progress lines are bounded and control-character safe, every command refuses an 
 
 ## Status
 
-`dsh-eval@0.5.40` · 466 tests · 100% statement/branch/function/line coverage on `src` · typecheck clean · CI on Linux and Windows.
+`dsh-eval@0.5.41` · 472 tests · 100% statement/branch/function/line coverage on `src` · typecheck clean · CI on Linux and Windows.
 
 Installable since `0.3.1`: the `0.3.0` tarball omitted the runtime modules its entry imports, so every install failed with `ERR_MODULE_NOT_FOUND`. See [CHANGELOG.md](CHANGELOG.md).
 
@@ -208,7 +221,7 @@ scripts/          harness-closure.mjs — optional local-harness workspace closu
 Bump `version` in `packages/eval/package.json` and add a CHANGELOG section, then push a matching tag:
 
 ```sh
-git tag v0.5.40 && git push origin v0.5.40
+git tag v0.5.41 && git push origin v0.5.41
 ```
 
 `.github/workflows/release.yml` re-runs the gates and publishes to npm through **trusted publishing (OIDC)** with a provenance statement — no token on any machine. The npm Trusted Publisher entry (GitHub Actions, workflow `release.yml`) is already configured; every release from `0.5.0` onward has shipped this way. The account's second factor is a security key, so a long-lived token is neither stored nor needed.
@@ -216,6 +229,28 @@ git tag v0.5.40 && git push origin v0.5.40
 See [RELEASE.md](RELEASE.md) for the full release checklist, the exact Trusted
 Publisher fields (needed again only if the publishing account or repository
 changes), and the manual OIDC identity check.
+
+## Contributing & Feedback
+
+Issues and pull requests are welcome — bug reports, benchmark ideas, documentation fixes, and focused code changes alike.
+
+- **Bugs / feature requests:** open an [issue](https://github.com/hccccc01333/dsh-eval/issues) with the `dsh-eval` version (`dsh-eval@0.5.41`), Node version, `dsh --version`, and the command or YAML that triggered it.
+- **Pull requests:** open a PR against [`master`](https://github.com/hccccc01333/dsh-eval/commits/master). Run the same gates as CI before pushing:
+
+  ```sh
+  pnpm install --frozen-lockfile
+  pnpm --filter dsh-eval run typecheck
+  pnpm --filter dsh-eval run test:coverage
+  pnpm --filter dsh-eval run build
+  pnpm --filter dsh-eval run test:pack
+  ```
+
+  The coverage thresholds in `packages/eval/vitest.config.ts` require 100%, and `test:pack` imports the packed tarball through its real `exports` map.
+- **Feedback:** if dsh-eval helps your evaluation workflow, [give it a star](https://github.com/hccccc01333/dsh-eval?tab=stargazers) — it helps other DeepSeek Harness users find the project.
+
+## Star History
+
+[![Star History Chart](https://api.star-history.com/svg?repos=hccccc01333/dsh-eval&type=Date)](https://star-history.com/#hccccc01333/dsh-eval&Date)
 
 ## License
 

@@ -4,8 +4,20 @@
 
 **面向 [deepseek-harness](https://github.com/deepseek-ai/deepseek-harness) 的 Agent 评测平台。**
 
-[![npm version](https://img.shields.io/npm/v/dsh-eval)](https://www.npmjs.com/package/dsh-eval)
-[![license](https://img.shields.io/github/license/hccccc01333/dsh-eval)](LICENSE)
+**TL;DR：** 一份 `benchmark.yaml` 进，可复现的 trace、配对统计、CI 门禁和独立 HTML 仪表盘出 —— 用证据回答一次 DeepSeek Harness 改动到底有没有变好。
+
+[![npm version](https://img.shields.io/npm/v/dsh-eval?style=flat-square)](https://www.npmjs.com/package/dsh-eval)
+[![GitHub release](https://img.shields.io/github/v/release/hccccc01333/dsh-eval?style=flat-square)](https://github.com/hccccc01333/dsh-eval/releases)
+[![CI](https://github.com/hccccc01333/dsh-eval/actions/workflows/ci.yml/badge.svg)](https://github.com/hccccc01333/dsh-eval/actions/workflows/ci.yml)
+[![tests](https://img.shields.io/badge/tests-472%20passed-brightgreen?style=flat-square)](https://github.com/hccccc01333/dsh-eval/actions/workflows/ci.yml)
+[![license](https://img.shields.io/github/license/hccccc01333/dsh-eval?style=flat-square)](LICENSE)
+[![node](https://img.shields.io/node/v/dsh-eval?style=flat-square)](packages/eval/package.json)
+[![DSH](https://img.shields.io/badge/DSH-%5E0.3.0--rc.5-blue?style=flat-square)](packages/eval/package.json)
+[![platform](https://img.shields.io/badge/platform-Linux%20%7C%20Windows-lightgrey?style=flat-square)](https://github.com/hccccc01333/dsh-eval/actions/workflows/ci.yml)
+[![GitHub stars](https://img.shields.io/github/stars/hccccc01333/dsh-eval?style=flat-square&logo=github&logoColor=white)](https://github.com/hccccc01333/dsh-eval?tab=stargazers)
+[![GitHub forks](https://img.shields.io/github/forks/hccccc01333/dsh-eval?style=flat-square&logo=github&logoColor=white)](https://github.com/hccccc01333/dsh-eval/forks)
+[![issues welcome](https://img.shields.io/badge/issues-welcome-brightgreen?style=flat-square)](https://github.com/hccccc01333/dsh-eval/issues)
+[![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen?style=flat-square)](https://github.com/hccccc01333/dsh-eval/pulls)
 
 ![dsh-eval —— 有证据的 Agent 评测](https://raw.githubusercontent.com/hccccc01333/dsh-eval/master/assets/hero.png)
 
@@ -13,33 +25,35 @@
 
 > dsh 生态已有可观测与调试工具（`dsh-trace`、`dsh-tps`、`dsh-context-doctor`）。dsh-eval 补的是缺的那一格：**评测平台**。
 
+**目录：** [能力](#能力) · [为什么选 dsh-eval？](#为什么选-dsh-eval而不是临时脚本) · [实际效果](#实际效果) · [状态](#状态) · [快速开始](#快速开始) · [Benchmark 文档](#benchmark-文档) · [指标](#指标) · [CLI](#cli) · [参与贡献与反馈](#参与贡献与反馈) · [Star History](#star-history) · [许可](#许可)
+
 ## 能力
 
-- `dsh eval run benchmark.yaml` —— 每个 case × trial 编排一个 headless `dsh` 子进程
-- 从持久化 session 日志收获 trace（模型看到的每个字节都能从日志重建）
-- 自动指标：任务成功、工具成功、工具选择准确率、steps、token、延迟、成本、重试、无效工具调用、上下文用量
-- 脚本化评分：工具约束（`tool`/`tools`/`toolAnyOf`/`toolRegex`/`toolNot`）、检查命令（`check`/`checkArgv`/`checkShell`），以及无需 LLM judge 的 `answerRegex` 最终答案检查
-- LLM judge：最终答案得分与幻觉标记，支持金标答案，判官失败显式可见
-- 子 agent trace 合并：子 session 日志折叠进 trial 指标
-- 配对 A/B：同 case 的胜/负/平统计
-- 配对推断：带功效/最小可检出样本量下限的精确符号检验，每个均值差给出固定种子 bootstrap 区间，并对报告内的整个推断族做 Bonferroni 校正
-- 可靠性：从 trial 直接推导每个 case 的 pass@1 / pass@k / pass^k、不稳定 case 列表、最难 case 排名，以及把超时/失败 trial 保留在分母中的严格通过率
-- 精度：单 run 通过率（含把所有 trial 计入分母的严格 pass@1）的固定种子 bootstrap 区间，以及延迟 p50/p95，让小样本 run 坦白展示不确定性
-- 一致性：判官与脚本评分的一致率和 Cohen's kappa，可用真实检查校验代理判官是否可信
-- 并发 trial：`concurrency` / `--concurrency` 让多个 case × trial 同时跑，结果顺序不变
-- keyless 回放：有 key 时录一次，CI 里从录制日志复现
-- 跨 harness 导入：`dsh eval import codex|claude-code <log> --out run.json`
-- `dsh eval report run.json` —— 带每个 trial 评分、合并比率、可靠性与精度区块的 Markdown 报告；`--brief` 输出紧凑终端摘要，`--json` 输出全部派生区块的结构化数据
-- `dsh eval export run.json [--out trials.csv]` —— 逐 trial 的扁平 CSV，便于表格与 notebook 分析，公式注入与引号均已安全转义
-- `dsh eval dashboard a.json [b.json ...] --out report.html [--metric strictPassAt1]` —— 独立 HTML 仪表盘：单个 run、双 run 对比，或三个及以上 run 的排行榜（`--metric` 仅用于排行榜，含对领先者的配对判定），自动适配深色模式，无外部依赖
-- `dsh eval validate benchmark.yaml [--json]` —— 运行前预检 benchmark，在花 token 前提示证据薄弱环节
-- `dsh eval provenance run.json benchmark.yaml [--json]` —— 校验 run 中保存的 benchmark 摘要与当前 YAML、提示词、工作区和回放输入是否一致；缺失或不一致时退出码为 1
-- `dsh eval leaderboard a.json b.json c.json` —— 按任务成功率给任意数量的 run 排名，显示与领先者的差距，并给出对领先者的 Bonferroni 校正配对判定；`--metric strictPassAt1` 改用含错误/超时的严格通过率排序，`--json` 便于自动化消费
-- `dsh eval gate candidate.json --baseline base.json --max-drop 0.05 [--max-segment-drop 0.02] [--require-significance] [--json]` —— CI 质量与资源预算门禁；显著性模式只在统计确认回退时失败；`--max-segment-drop` 可捕获整体持平但集中在某个 case tag 上的退化
-- `dsh eval compare v1.json v2.json` —— 带符号的 `B - A` 对比表和配对推断；`--json` 输出结构化数据
-- `dsh eval rejudge run.json --out rejudged.json` —— 用新判官模型或 rubric 离线重评分，无需重跑 agent；记录的 SHA-256 trace 摘要可拒绝被篡改的日志
-- `dsh eval reproduce run.json benchmark.yaml --out replay.json` —— 按基线记录的 seed 与覆盖项复现运行，benchmark 摘要变化直接拒绝，并打印前后完成数与成功率；`--json` 输出机器可读对比结果
-- `dsh eval segments base.json candidate.json` —— 按 case tag 对齐两次 run，输出任务成功率与判官分数的差值；支持 `--json` 与 `--out`
+- 🏃 `dsh eval run benchmark.yaml` —— 每个 case × trial 编排一个 headless `dsh` 子进程
+- 🧵 从持久化 session 日志收获 trace（模型看到的每个字节都能从日志重建）
+- 📊 自动指标：任务成功、工具成功、工具选择准确率、steps、token、延迟、成本、重试、无效工具调用、上下文用量
+- ✅ 脚本化评分：工具约束（`tool`/`tools`/`toolAnyOf`/`toolRegex`/`toolNot`）、检查命令（`check`/`checkArgv`/`checkShell`），以及无需 LLM judge 的 `answerRegex` 最终答案检查
+- ⚖️ LLM judge：最终答案得分与幻觉标记，支持金标答案，判官失败显式可见
+- 🧬 子 agent trace 合并：子 session 日志折叠进 trial 指标
+- 🆚 配对 A/B：同 case 的胜/负/平统计
+- 📐 配对推断：带功效/最小可检出样本量下限的精确符号检验，每个均值差给出固定种子 bootstrap 区间，并对报告内的整个推断族做 Bonferroni 校正
+- 🛡️ 可靠性：从 trial 直接推导每个 case 的 pass@1 / pass@k / pass^k、不稳定 case 列表、最难 case 排名，以及把超时/失败 trial 保留在分母中的严格通过率
+- 🎯 精度：单 run 通过率（含把所有 trial 计入分母的严格 pass@1）的固定种子 bootstrap 区间，以及延迟 p50/p95，让小样本 run 坦白展示不确定性
+- 🤝 一致性：判官与脚本评分的一致率和 Cohen's kappa，可用真实检查校验代理判官是否可信
+- ⚡ 并发 trial：`concurrency` / `--concurrency` 让多个 case × trial 同时跑，结果顺序不变
+- 🔁 keyless 回放：有 key 时录一次，CI 里从录制日志复现
+- 🔌 跨 harness 导入：`dsh eval import codex|claude-code <log> --out run.json`
+- 📝 `dsh eval report run.json` —— 带每个 trial 评分、合并比率、可靠性与精度区块的 Markdown 报告；`--brief` 输出紧凑终端摘要，`--json` 输出全部派生区块的结构化数据
+- 📤 `dsh eval export run.json [--out trials.csv]` —— 逐 trial 的扁平 CSV，便于表格与 notebook 分析，公式注入与引号均已安全转义
+- 🖥️ `dsh eval dashboard a.json [b.json ...] --out report.html [--metric strictPassAt1]` —— 独立 HTML 仪表盘：单个 run、双 run 对比，或三个及以上 run 的排行榜（`--metric` 仅用于排行榜，含对领先者的配对判定），自动适配深色模式，无外部依赖
+- 🔎 `dsh eval validate benchmark.yaml [--json]` —— 运行前预检 benchmark，在花 token 前提示证据薄弱环节
+- 🔏 `dsh eval provenance run.json benchmark.yaml [--json]` —— 校验 run 中保存的 benchmark 摘要与当前 YAML、提示词、工作区和回放输入是否一致；缺失或不一致时退出码为 1
+- 🏆 `dsh eval leaderboard a.json b.json c.json` —— 按任务成功率给任意数量的 run 排名，显示与领先者的差距，并给出对领先者的 Bonferroni 校正配对判定；`--metric strictPassAt1` 改用含错误/超时的严格通过率排序，`--json` 便于自动化消费
+- 🚦 `dsh eval gate candidate.json --baseline base.json --max-drop 0.05 [--max-segment-drop 0.02] [--require-significance] [--json]` —— CI 质量与资源预算门禁；显著性模式只在统计确认回退时失败；`--max-segment-drop` 可捕获整体持平但集中在某个 case tag 上的退化
+- 📈 `dsh eval compare v1.json v2.json` —— 带符号的 `B - A` 对比表和配对推断；`--json` 输出结构化数据
+- ♻️ `dsh eval rejudge run.json --out rejudged.json` —— 用新判官模型或 rubric 离线重评分，无需重跑 agent；记录的 SHA-256 trace 摘要可拒绝被篡改的日志
+- 🧪 `dsh eval reproduce run.json benchmark.yaml --out replay.json` —— 按基线记录的 seed 与覆盖项复现运行，benchmark 摘要变化直接拒绝，并打印前后完成数与成功率；`--json` 输出机器可读对比结果
+- 🧩 `dsh eval segments base.json candidate.json` —— 按 case tag 对齐两次 run，输出任务成功率与判官分数的差值；支持 `--json` 与 `--out`
 
 ## 为什么选 dsh-eval，而不是临时脚本
 
@@ -75,7 +89,7 @@
 
 ## 状态
 
-`dsh-eval@0.5.40` · 466 个测试 · `src` 语句/分支/函数/行覆盖率 100% · 类型检查干净 · Linux 与 Windows 双平台 CI。
+`dsh-eval@0.5.41` · 472 个测试 · `src` 语句/分支/函数/行覆盖率 100% · 类型检查干净 · Linux 与 Windows 双平台 CI。
 
 `0.3.1` 起可安装：`0.3.0` 的 tarball 漏掉了入口 import 的运行时模块，导致每次安装都报 `ERR_MODULE_NOT_FOUND`。详见 [CHANGELOG.md](CHANGELOG.md)。
 
@@ -88,7 +102,7 @@ pnpm add dsh-eval
 dsh plugin --profile eval add dsh-eval
 ```
 
-npm 包对齐官方 `@deepseek-ai/*` 发布版（`0.1.0-rc.6` peer），本仓库的 workspace 也解析同一批版本，所以从 clone 构建出来和用户装到的东西一致，不需要链接 harness 检出：
+npm 包对齐官方 `@deepseek-ai/*` 发布版（`^0.3.0-rc.5` peer），本仓库的 workspace 也解析同一批版本，所以从 clone 构建出来和用户装到的东西一致，不需要链接 harness 检出：
 
 ```sh
 git clone https://github.com/hccccc01333/dsh-eval.git
@@ -199,13 +213,35 @@ scripts/          harness-closure.mjs —— 可选的本地 harness workspace �
 改 `packages/eval/package.json` 的 `version` 并在 CHANGELOG 里加一节，然后推同名 tag：
 
 ```sh
-git tag v0.5.40 && git push origin v0.5.40
+git tag v0.5.41 && git push origin v0.5.41
 ```
 
 `.github/workflows/release.yml` 会重跑各道闸门，再通过 **trusted publishing（OIDC）** 带 provenance 发布到 npm，任何机器上都不需要存 token。npm 的 Trusted Publisher 登记（GitHub Actions，workflow 填 `release.yml`）已完成，自 `0.5.0` 起的所有版本均由此发布。账号的第二因子是安全密钥，因此既不存储也不依赖长期 token。
 
 完整发布清单、Trusted Publisher 的精确字段（仅在换发布账号或仓库时需要重配）
 与手动 OIDC 身份检查见 [RELEASE.md](RELEASE.md)。
+
+## 参与贡献与反馈
+
+欢迎提交 issue 和 pull request —— bug 报告、benchmark 想法、文档修正和聚焦的代码改动都欢迎。
+
+- **Bug / 功能请求：** 在 [Issues](https://github.com/hccccc01333/dsh-eval/issues) 提交，附上 `dsh-eval` 版本（`dsh-eval@0.5.41`）、Node 版本、`dsh --version`，以及触发问题的命令或 YAML。
+- **Pull request：** 请向 [`master`](https://github.com/hccccc01333/dsh-eval/commits/master) 提 PR。推送前跑一遍与 CI 相同的闸门：
+
+  ```sh
+  pnpm install --frozen-lockfile
+  pnpm --filter dsh-eval run typecheck
+  pnpm --filter dsh-eval run test:coverage
+  pnpm --filter dsh-eval run build
+  pnpm --filter dsh-eval run test:pack
+  ```
+
+  `packages/eval/vitest.config.ts` 的覆盖率阈值要求 100%，`test:pack` 会通过真实的 `exports` 映射导入打包后的 tarball。
+- **反馈：** 如果 dsh-eval 对你的评测流程有帮助，欢迎 [点个 Star](https://github.com/hccccc01333/dsh-eval?tab=stargazers)，让更多 DeepSeek Harness 用户发现这个项目。
+
+## Star History
+
+[![Star History Chart](https://api.star-history.com/svg?repos=hccccc01333/dsh-eval&type=Date)](https://star-history.com/#hccccc01333/dsh-eval&Date)
 
 ## 许可
 
