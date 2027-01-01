@@ -1,13 +1,19 @@
 import { test, expect, vi, afterEach } from 'vitest'
-import { mkdtemp, readFile, writeFile, mkdir } from 'node:fs/promises'
+import { mkdtemp, readFile, writeFile, mkdir, symlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
+import { randomInt } from 'node:crypto'
 import { zstdCompressSync } from 'node:zlib'
 import { verifyArtifact, pageFor } from '../src/verify.js'
 import { blind } from '../src/blind.js'
 import { analyse, capture, intent, nodes } from '../src/lab-stats.js'
 import { approvedNodes, scanHistory, reviewHistory } from '../src/history.js'
 import { dispatch } from '../index.js'
+
+vi.mock('node:crypto', async (importOriginal) => {
+  const crypto = await importOriginal()
+  return { ...crypto, randomInt: vi.fn(crypto.randomInt) }
+})
 afterEach(() => vi.unstubAllEnvs())
 const dir = () => mkdtemp(join(tmpdir(), 'lab-check-'))
 test('model calibration swaps both sides and filters disagreement and invalid votes', async () => {
@@ -57,8 +63,13 @@ test('model calibration swaps both sides and filters disagreement and invalid vo
   await blind(home, 'unused', { op: 'blind' }, {}, {})
   await blind(home, 'second', { op: 'blind' }, {}, {})
   now.mockRestore()
-  expect((await doVote('test/a', '平局')).verdict).toContain('分歧')
-  expect((await doVote('test/a test/b')).verdict).toBe('与人工一致')
+  // Exercise both display orders explicitly, including the revealed identities.
+  randomInt.mockReturnValueOnce(0).mockReturnValueOnce(1)
+  const direct = await doVote('test/a', '平局')
+  expect(direct.left).toBe('A')
+  expect(direct.verdict).toContain('分歧')
+  const swapped = await doVote('test/a test/b')
+  expect(swapped).toMatchObject({ left: 'B', human: 'A', verdict: '与人工一致' })
   expect((await doVote('test/tie', '平局')).human).toBe('平局')
   const r = await doVote('test/bad test/biased test/error')
   expect(r.results.map((x) => x.vote)).toEqual(['无效', '顺序敏感', '无效'])
@@ -134,7 +145,9 @@ test('replay derives only approved past nodes, guards changed logs and restores 
     library = join(root, 'library'),
     base = join(root, 'sessions', 'work')
   await mkdir(base, { recursive: true })
-  vi.stubEnv('DSH_HOME', root)
+  const alias = join(await dir(), 'session-home')
+  await symlink(root, alias, 'junction')
+  vi.stubEnv('DSH_HOME', alias)
   const text = await readFile(new URL('../examples/session.jsonl', import.meta.url), 'utf8')
   const file = join(base, 'a.jsonl.zstd')
   await writeFile(file, zstdCompressSync(text))

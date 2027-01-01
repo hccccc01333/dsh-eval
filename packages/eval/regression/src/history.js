@@ -247,7 +247,8 @@ export async function approvedNodes(home, name, selected) {
     }
     if (selected === c.id) {
       const source = data.sources.find((s) => s.name === evidence.source)
-      const base = join(dshHome(), 'sessions')
+      // scanHistory binds the canonical path, including on Windows with short-name or junction aliases.
+      const base = await realpath(join(dshHome(), 'sessions'))
       const scopes = [
         '.',
         ...(await readdir(base, { withFileTypes: true })).filter((s) => s.isDirectory()).map((e) => e.name),
