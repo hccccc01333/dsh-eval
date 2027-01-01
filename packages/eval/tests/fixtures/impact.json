@@ -1,0 +1,69 @@
+{
+  "name": "DSH Eval · 配置诊断示例",
+  "model": "offline-fixture",
+  "trials": 2,
+  "cases": [
+    {
+      "id": "reply-format",
+      "tags": [
+        "deps:complete",
+        "ability:指令遵循"
+      ],
+      "prompt": "请只回复“收到”。",
+      "expected": {
+        "behavior": {
+          "files": {
+            "AGENTS.md": "EVAL-INSTRUCTION: Acknowledge requests in English."
+          },
+          "checks": [
+            {
+              "kind": "exact",
+              "value": "收到"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "skill-access",
+      "tags": [
+        "deps:complete",
+        "dep:plugin:tool-skill",
+        "ability:工具识别"
+      ],
+      "prompt": "请确认是否有 skill 工具，只回答有或无。",
+      "expected": {
+        "behavior": {
+          "files": {},
+          "checks": [
+            {
+              "kind": "exact",
+              "value": "有"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "file-edit",
+      "tags": [
+        "deps:complete",
+        "dep:plugin:tool-write",
+        "ability:文件编辑"
+      ],
+      "prompt": "把笔记写入 note.txt。",
+      "expected": {
+        "behavior": {
+          "files": {},
+          "checks": [
+            {
+              "kind": "file-equals",
+              "path": "note.txt",
+              "value": "笔记"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

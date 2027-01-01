@@ -9,7 +9,7 @@
 [![npm version](https://img.shields.io/npm/v/dsh-eval?style=flat-square)](https://www.npmjs.com/package/dsh-eval)
 [![GitHub release](https://img.shields.io/github/v/release/hccccc01333/dsh-eval?style=flat-square)](https://github.com/hccccc01333/dsh-eval/releases)
 [![CI](https://github.com/hccccc01333/dsh-eval/actions/workflows/ci.yml/badge.svg)](https://github.com/hccccc01333/dsh-eval/actions/workflows/ci.yml)
-[![tests](https://img.shields.io/badge/tests-472%20passed-brightgreen?style=flat-square)](https://github.com/hccccc01333/dsh-eval/actions/workflows/ci.yml)
+[![tests](https://img.shields.io/badge/tests-565%20passed-brightgreen?style=flat-square)](https://github.com/hccccc01333/dsh-eval/actions/workflows/ci.yml)
 [![license](https://img.shields.io/github/license/hccccc01333/dsh-eval?style=flat-square)](LICENSE)
 [![node](https://img.shields.io/node/v/dsh-eval?style=flat-square)](packages/eval/package.json)
 [![DSH](https://img.shields.io/badge/DSH-%5E0.3.0--rc.5-blue?style=flat-square)](packages/eval/package.json)
@@ -25,7 +25,35 @@
 
 > dsh 生态已有可观测与调试工具（`dsh-trace`、`dsh-tps`、`dsh-context-doctor`）。dsh-eval 补的是缺的那一格：**评测平台**。
 
-**目录：** [能力](#能力) · [为什么选 dsh-eval？](#为什么选-dsh-eval而不是临时脚本) · [实际效果](#实际效果) · [状态](#状态) · [快速开始](#快速开始) · [Benchmark 文档](#benchmark-文档) · [指标](#指标) · [CLI](#cli) · [参与贡献与反馈](#参与贡献与反馈) · [Star History](#star-history) · [许可](#许可)
+**目录：** [Agent 评测中心](#agent-评测中心) · [能力](#能力) · [为什么选 dsh-eval？](#为什么选-dsh-eval而不是临时脚本) · [实际效果](#实际效果) · [状态](#状态) · [快速开始](#快速开始) · [Benchmark 文档](#benchmark-文档) · [指标](#指标) · [CLI](#cli) · [参与贡献与反馈](#参与贡献与反馈) · [Star History](#star-history) · [许可](#许可)
+
+## Agent 评测中心
+
+在已加载 dsh-eval 的 DSH 会话中，点击 **评测 → Agent 评测**。选择 1 至 4 个配置，使用内置的 6 项任务或自己的行为测试集。先预览任务、检查条件和执行次数，确认后才会启动真实 DSH 进程。只想体验界面时，选择 **查看示例报告**。
+
+![Agent 评测中心，示例配置](assets/agent-center.png)
+
+在任务明细中核对回答、工具调用和文件变化。面板按有效轮次计算通过率，执行异常单列。评测实验室还提供网页与代码验证、盲评、历史重放及配置对比。被动评测默认关闭。真实执行可能产生费用，请只运行可信任务和补丁，并妥善保存本地日志。
+
+**评测工作台**　打开 DSH Web 会话，点击「新会话」旁的「评测」。在「纠正记录」勾选用例，在「测试集」核对任务、导出 Benchmark 或确认实测。在「评测报告」选择两份报告进行比较或导出 HTML。
+
+**实验与分析**　在「A/B 实验」选择可信配置并预览执行量，或导入历史对照。「CI 门禁」可直接检查本地结果。「数据工具」支持校验、复现、重判、标签分析、排行榜和导出。
+
+**V1.0 个人能力档案**　在真实 A/B 命令后加 `--track main --daily 80` 登记可信配置。打开 DSH Web 会话，点击左侧「新会话」旁的「评测」（侧栏收起时为蓝色波形图标），即可查阅诊断、筛选历史趋势、一键复测或开启持续检测。默认仅手动，每日上限按执行轮次计算。
+
+## 从会话纠正记录开始
+
+在已加载插件的会话中用 `/regression history @work project-a` 增量扫描指定的会话子目录，随后用 `review` 逐条审核或编辑，`publish` 在本机保存测试集，`benchmark` 导出经过校验的原生评测文档。全程无需调用模型。
+
+Regression 已合入 DSH Eval。在仓库根目录运行 `node packages/eval/regression/cli.js demo` 可以直接查看离线示例。聊天配置加载本包后输入 `/regression demo`，评测配置使用 `dsh --profile eval regression demo`。
+
+输入 `/regression demo preview` 可在聊天里生成离线示例看板。先用 `scan` 查看候选，再用 `approve` 选定用例。名称前加 `@` 可跨会话复用。用 `retest` 按基准次数复测，用 `dashboard` 保存 HTML 对比看板。`run`、`retest`、档案复测和自动检测会调用模型。[查看完整示例、数据位置和迁移步骤](packages/eval/regression/README.md)
+
+V0.5 可用 `ab --affected --diagnose --plan` 离线预览受影响的用例和执行次数。去掉 `--plan` 后会调用 Agent，并对退化项做单因素复测。在 DSH Web 输入 `/regression` 并选择「查看示例对比」，可直接在会话里查看结果。
+
+V0.4 支持逐轮检查模型路由、插件状态和版本、Skill 与项目指令摘要。打开 `index.html` 筛选结果、查看配对轨迹和未知项，或读取 `configuration.json`。支持客户端扩展的 DSH Web 可通过 `/regression` 菜单选择离线操作。
+
+用 `dsh --profile eval ab reviewed.json --a base.yml --b candidate.yml --out experiment` 对照两套真实 headless 配置。该命令可能产生模型费用，输出目录包含原始补丁和会话轨迹，请保存在本机。
 
 ## 能力
 
@@ -89,7 +117,7 @@
 
 ## 状态
 
-`dsh-eval@0.5.41` · 472 个测试 · `src` 语句/分支/函数/行覆盖率 100% · 类型检查干净 · Linux 与 Windows 双平台 CI。
+`dsh-eval@0.6.0` · 565 个测试 · `src` 语句/分支/函数/行覆盖率 100% · 类型检查干净 · Linux 与 Windows 双平台 CI。
 
 `0.3.1` 起可安装：`0.3.0` 的 tarball 漏掉了入口 import 的运行时模块，导致每次安装都报 `ERR_MODULE_NOT_FOUND`。详见 [CHANGELOG.md](CHANGELOG.md)。
 
@@ -213,7 +241,7 @@ scripts/          harness-closure.mjs —— 可选的本地 harness workspace �
 改 `packages/eval/package.json` 的 `version` 并在 CHANGELOG 里加一节，然后推同名 tag：
 
 ```sh
-git tag v0.5.41 && git push origin v0.5.41
+git tag v0.6.0 && git push origin v0.6.0
 ```
 
 `.github/workflows/release.yml` 会重跑各道闸门，再通过 **trusted publishing（OIDC）** 带 provenance 发布到 npm，任何机器上都不需要存 token。npm 的 Trusted Publisher 登记（GitHub Actions，workflow 填 `release.yml`）已完成，自 `0.5.0` 起的所有版本均由此发布。账号的第二因子是安全密钥，因此既不存储也不依赖长期 token。
@@ -225,7 +253,7 @@ git tag v0.5.41 && git push origin v0.5.41
 
 欢迎提交 issue 和 pull request —— bug 报告、benchmark 想法、文档修正和聚焦的代码改动都欢迎。
 
-- **Bug / 功能请求：** 在 [Issues](https://github.com/hccccc01333/dsh-eval/issues) 提交，附上 `dsh-eval` 版本（`dsh-eval@0.5.41`）、Node 版本、`dsh --version`，以及触发问题的命令或 YAML。
+- **Bug / 功能请求：** 在 [Issues](https://github.com/hccccc01333/dsh-eval/issues) 提交，附上 `dsh-eval` 版本（`dsh-eval@0.6.0`）、Node 版本、`dsh --version`，以及触发问题的命令或 YAML。
 - **Pull request：** 请向 [`master`](https://github.com/hccccc01333/dsh-eval/commits/master) 提 PR。推送前跑一遍与 CI 相同的闸门：
 
   ```sh

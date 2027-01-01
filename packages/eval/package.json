@@ -1,7 +1,7 @@
 {
   "name": "dsh-eval",
   "description": "Evidence-grade agent evaluation for deepseek-harness: headless benchmarks, paired statistics, provenance, CI gates and standalone HTML dashboards",
-  "version": "0.5.41",
+  "version": "0.6.0",
   "publishConfig": {
     "access": "public"
   },
@@ -14,7 +14,16 @@
     "url": "https://github.com/hccccc01333/dsh-eval/issues"
   },
   "type": "module",
+  "imports": {
+    "#eval-benchmark": "./lib/benchmark.js",
+    "#eval-core": "./lib/index.js",
+    "#eval-ab": "./lib/ab.js",
+    "#eval-dashboard": "./lib/dashboard.js"
+  },
   "main": "lib/index.js",
+  "bin": {
+    "dsh-regression": "dsh-regression.js"
+  },
   "types": "lib/types/index.d.ts",
   "exports": {
     ".": {
@@ -26,6 +35,11 @@
       "default": "./lib/types.js"
     },
     "./cordis.patch.yml": "./cordis.patch.yml",
+    "./client": "./lib/client.js",
+    "./regression": {
+      "types": "./regression/index.d.ts",
+      "default": "./regression/index.js"
+    },
     "./src/*": "./src/*",
     "./package.json": "./package.json"
   },
@@ -33,7 +47,17 @@
     "lib/**/*.js",
     "lib/**/*.d.ts",
     "cordis.patch.yml",
-    "src/**/*.ts"
+    "dsh-regression.js",
+    "README.zh.md",
+    "regression/README.md",
+    "src/**/*.ts",
+    "shared/*",
+    "regression/*.js",
+    "regression/*.d.ts",
+    "regression/src/*.js",
+    "regression/src/*.d.ts",
+    "regression/examples/*.json",
+    "regression/examples/*.jsonl"
   ],
   "license": "MIT",
   "engines": {
@@ -46,17 +70,24 @@
     "dsh-plugin",
     "agent-evaluation",
     "benchmark",
+    "regression",
     "eval"
   ],
   "dsh": {
+    "client": {
+      "inject": ["@deepseek-ai/dsh-client-ui-sidebar","@deepseek-ai/dsh-client-ui-commands","@deepseek-ai/dsh-client-ui-conversation","@deepseek-ai/dsh-api-remotes"],
+      "platform": "web"
+    },
     "bundle": {
       "patch": "./cordis.patch.yml"
     }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsc -p tsconfig.build.json && node scripts/build-client.mjs",
     "prepack": "npm run build",
     "test": "vitest run",
+    "test:regression": "vitest run regression",
+    "demo:regression": "node regression/cli.js demo",
     "test:coverage": "vitest run --coverage",
     "test:pack": "node scripts/pack-smoke.mjs",
     "typecheck": "tsc --noEmit"
@@ -64,6 +95,7 @@
   "dependencies": {
     "commander": "^15.0.0",
     "js-yaml": "^4.2.0",
+    "playwright-core": "1.56.1",
     "zod": "^4.4.3"
   },
   "peerDependencies": {

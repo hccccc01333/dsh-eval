@@ -1,0 +1,28 @@
+{
+  "c-fae034393196": [
+    {
+      "calls": [
+        {
+          "name": "write",
+          "args": {
+            "path": "README.md",
+            "content": "DSH Regression"
+          }
+        }
+      ]
+    },
+    {
+      "text": "项目已创建"
+    }
+  ],
+  "c-fcd13762f5d9": [
+    {
+      "text": "{\"animal\":\"猫\"}"
+    }
+  ],
+  "c-7a8dae22a5fa": [
+    {
+      "text": "收到"
+    }
+  ]
+}

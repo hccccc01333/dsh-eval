@@ -1,8 +1,15 @@
 import { defineConfig } from 'vitest/config'
+import { fileURLToPath } from 'node:url'
 
 export default defineConfig({
+  // Exercise the same dashboard from a fresh checkout before lib/ is built.
+  resolve: { alias: {
+    '#eval-core': fileURLToPath(new URL('./src/index.ts', import.meta.url)), '#eval-ab': fileURLToPath(new URL('./src/ab.ts', import.meta.url)),
+    '#eval-dashboard': fileURLToPath(new URL('./src/dashboard.ts', import.meta.url)),
+    '#eval-benchmark': fileURLToPath(new URL('./src/benchmark.ts', import.meta.url)),
+  } },
   test: {
-    include: ['tests/**/*.spec.ts'],
+    include: ['tests/**/*.spec.ts', 'regression/test/**/*.test.js'],
     environment: 'node',
     // Several tests spawn headless child processes. Under a fully parallel
     // coverage run on a loaded CI machine, 30s was occasionally too tight and

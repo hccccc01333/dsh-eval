@@ -10,6 +10,7 @@ import { readFile, realpath } from 'node:fs/promises'
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path'
 import { load } from 'js-yaml'
 import { z } from 'zod'
+import { behaviorSchema } from './behavior.ts'
 import { hashBenchmarkInputs } from './digest.ts'
 import { caseSegment } from './segments.ts'
 import type { Benchmark, BenchmarkCase } from './types.ts'
@@ -55,6 +56,7 @@ const benchmarkCaseSchema = z.object({
   timeoutMs: z.number().int().positive().optional(),
   tags: z.array(z.string().min(1)).readonly().optional(),
   expected: z.object({
+    behavior: behaviorSchema.optional(),
     tool: z.string().min(1).optional(),
     tools: z.array(z.string().min(1)).min(1).readonly().optional(),
     toolAnyOf: z.array(z.string().min(1)).min(1).readonly().optional(),
@@ -70,7 +72,7 @@ const benchmarkCaseSchema = z.object({
       || expectation.toolAnyOf !== undefined || expectation.toolRegex !== undefined
       || expectation.toolNot !== undefined || expectation.check !== undefined
       || expectation.checkArgv !== undefined || expectation.checkShell !== undefined
-      || expectation.answer !== undefined || expectation.answerRegex !== undefined,
+      || expectation.answer !== undefined || expectation.answerRegex !== undefined || expectation.behavior !== undefined,
     {
       message: 'expected needs at least one of tool, tools, toolAnyOf, toolRegex, toolNot, check, checkArgv, checkShell, answer or answerRegex',
     },
@@ -102,6 +104,12 @@ const benchmarkSchema = z.object({
   judge: judgeSchema.optional(),
   replay: replaySchema.optional(),
 }).strict().superRefine((parsed, ctx) => {
+  parsed.cases.forEach((item, index) => {
+    if (item.expected?.behavior && (item.workspace || Object.keys(item.expected).length !== 1 ||
+      !item.prompt || /^\s*-|\0/u.test(item.prompt))) {
+      ctx.addIssue({code:'custom', path:['cases',index], message:'behavior requires a literal non-option prompt, inline files and no other grader'})
+    }
+  })
   // Every trial's private directory is `<caseSegment(id)>-<trial>`. Distinct
   // ids that normalize to one segment (or a plain duplicate) would otherwise
   // share a workspace and DSH_HOME, leaking session logs and metrics across
@@ -204,6 +212,7 @@ async function resolveCase(
     ...(parsed.expected !== undefined
       ? {
         expected: {
+          ...(parsed.expected.behavior !== undefined ? { behavior: parsed.expected.behavior } : {}),
           ...(parsed.expected.tool !== undefined ? { tool: parsed.expected.tool } : {}),
           ...(parsed.expected.tools !== undefined ? { tools: parsed.expected.tools } : {}),
           ...(parsed.expected.toolAnyOf !== undefined ? { toolAnyOf: parsed.expected.toolAnyOf } : {}),

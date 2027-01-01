@@ -14,6 +14,10 @@
  */
 
 import { resolve } from 'node:path'
+import { runAb } from './ab.ts'
+import {configurationText} from './configuration.ts'
+import { mountChat } from '../regression/host.js'
+import { runRegression } from '../regression/command.js'
 import { writeTextAtomic } from './atomic-write.ts'
 import type { Context } from '@deepseek-ai/cordis'
 import { loadBenchmark } from './benchmark.ts'
@@ -38,6 +42,7 @@ import {
 import { renderBenchmarkJson, renderBenchmarkSummary } from './validate.ts'
 import { renderBriefReport, renderMarkdownReport, renderReportJson, writeRunReport, loadRunReport } from './report.ts'
 import { runBenchmark } from './runner.ts'
+import { checkRunGroup } from './regression.ts'
 import type { EvalTrialResult } from './types.ts'
 
 /** Stable Cordis plugin name. */
@@ -154,7 +159,7 @@ async function emitText(io: EvalIo, text: string, outPath?: string, detail = '')
 }
 
 /** Source files a command reads before writing its `--out` target. */
-function inputPaths(values: EvalStartupValues): readonly string[] {
+function inputPaths(values: Exclude<EvalStartupValues, { kind: 'regression' | 'ab' }>): readonly string[] {
   switch (values.kind) {
     case 'run': return [values.benchmarkPath]
     case 'report':
@@ -185,9 +190,10 @@ export async function executeEval(
   io: EvalIo,
   services: { judgeChat?: JudgeChat | undefined } = {},
 ): Promise<number> {
+  if (values.kind === 'regression') return runRegression(values.args, io)
   // A command must never overwrite the file it just read. Two paths that
   // differ only by case or spelling still name the same file on Windows.
-  if (values.outPath !== undefined) {
+  if (values.kind !== 'ab' && values.outPath !== undefined) {
     const target = resolve(values.outPath).toLowerCase()
     if (inputPaths(values).some(path => resolve(path).toLowerCase() === target)) {
       io.stderr.write('dsh eval: --out must differ from the input file\n')
@@ -195,6 +201,7 @@ export async function executeEval(
     }
   }
   try {
+    if (values.kind === 'ab') return await runAb(values, io)
     if (values.kind === 'import') {
       const run = await importTraceFile(values.format, values.path, values.caseId)
       await writeRunReport(run, values.outPath)
@@ -212,6 +219,7 @@ export async function executeEval(
     if (values.kind === 'compare') {
       const a = await loadRunReport(values.runPathA)
       const b = await loadRunReport(values.runPathB)
+      checkRunGroup([a, b])
       if (values.json === true) {
         await emitText(io, renderCompareJson(a, b), values.outPath)
         return 0
@@ -219,6 +227,7 @@ export async function executeEval(
       const cases = pairedCases(a, b)
       const significance = pairedCaseSignificance(a, b)
       const text = renderCompareMarkdown(compareRuns(a, b))
+        + configurationText(a,b)
         + (cases === null ? '' : renderPairedCases(cases))
         + (significance === null || significance.length === 0 ? '' : renderCaseSignificance(significance))
       await emitText(io, text, values.outPath)
@@ -274,6 +283,7 @@ export async function executeEval(
     }
     if (values.kind === 'leaderboard') {
       const runs = await Promise.all(values.runPaths.map(async path => loadRunReport(path)))
+      checkRunGroup(runs)
       const entries = buildLeaderboard(runs.map(run => ({
         label: `${run.benchmark} — ${run.model}`,
         run,
@@ -288,6 +298,7 @@ export async function executeEval(
         loadRunReport(values.candidatePath),
         loadRunReport(values.baselinePath),
       ])
+      checkRunGroup([candidate, baseline])
       const budgets = {
         ...(values.maxCostIncrease === undefined ? {} : { maxCostIncrease: values.maxCostIncrease }),
         ...(values.maxLatencyIncrease === undefined ? {} : { maxLatencyIncrease: values.maxLatencyIncrease }),
@@ -304,6 +315,7 @@ export async function executeEval(
     }
     if (values.kind === 'dashboard') {
       const runs = await Promise.all(values.runPaths.map(async path => loadRunReport(path)))
+      checkRunGroup(runs)
       await writeDashboard(runs, values.outPath, values.metric)
       io.stdout.write(`Wrote ${values.outPath}\n`)
       return 0
@@ -326,6 +338,7 @@ export async function executeEval(
       const [baseline, candidate] = await Promise.all([
         loadRunReport(values.baselinePath), loadRunReport(values.candidatePath),
       ])
+      checkRunGroup([baseline, candidate])
       const deltas = compareSegments(baseline, candidate)
       const text = values.json === true
         ? renderSegmentComparisonJson(deltas)
@@ -433,11 +446,13 @@ export async function executeEval(
 }
 
 /**
- * Mount the eval command-line app: parse the invocation, run it asynchronously,
- * and request launcher exit with the result code.
+ * Let the interactive app own its lifecycle. Only the evaluation CLI parses
+ * launcher arguments and requests an exit with the result code.
  * @param ctx - plugin context carrying the command line and launcher exit.
+ * @param config - optional custom profile mode and regression data root.
  */
-export function apply(ctx: Context): void {
+export function apply(ctx: Context, config?: { mode?: 'chat' | 'cli', stateDir?: string, studioLauncher?: string[] }): void {
+  if (mountChat(ctx, config)) return
   const exit = ctx.get('appExit')
   if (exit === undefined) throw new Error('eval: the launcher must provide ctx.appExit before the tree mounts')
   const judgeChat = resolveJudgeChat(ctx)

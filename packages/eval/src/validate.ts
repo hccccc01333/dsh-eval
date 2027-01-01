@@ -63,6 +63,7 @@ export function summarizeBenchmark(benchmark: Benchmark): BenchmarkSummary {
     const expected = item.expected
     if (expected === undefined) continue
     gradedCases += 1
+    if (expected.behavior) checks += 1
     if (expected.answer !== undefined) goldAnswers += 1
     if (expected.check !== undefined) checks += 1
     if (expected.checkArgv !== undefined) checks += 1

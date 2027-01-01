@@ -10,6 +10,8 @@
  */
 
 import { writeTextAtomic } from './atomic-write.ts'
+import { changeLabels } from '../regression/src/engine.js'
+import { isVirtualRun, regressionChanges, regressionRun } from './regression.ts'
 import { computeAgreement } from './agreement.ts'
 import { computeAnomalies } from './anomalies.ts'
 import { computeCalibration } from './calibration.ts'
@@ -23,6 +25,8 @@ import type { PairedDelta } from './stats.ts'
 import { computePrecision } from './precision.ts'
 import { computeCoverage, computeReliability } from './reliability.ts'
 import type { EvalRun } from './types.ts'
+import {configurationDiff,titles} from './configuration.ts'
+import {visualStyle} from './visual.ts'
 
 /** Shared inline stylesheet; the page has no external assets. */
 const STYLE = `
@@ -37,6 +41,9 @@ main{max-width:1100px;margin:0 auto;padding:32px 20px 64px}h1{font-size:26px;mar
 th,td{padding:9px 12px;text-align:left;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}th{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
 tr:last-child td{border-bottom:0}code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}.pill{border-radius:999px;padding:2px 8px;font-size:12px}
 .pill.completed{background:rgba(6,118,71,.12);color:var(--good)}.pill.error{background:rgba(180,35,24,.12);color:var(--bad)}
+.behavior .drop,.behavior .failed-both{color:var(--bad)}.behavior .gain{color:var(--good)}
+.behavior td:nth-child(2){white-space:normal;min-width:14em;max-width:28em;text-align:left}
+.behavior code{display:block;font-size:11px;color:var(--muted)}.behavior strong{white-space:nowrap}
 .detail{max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
 .table-wrapper{overflow:auto;max-inline-size:100%;max-block-size:min(500px,80vh);container-type:inline-size;border-radius:12px}
 .table-wrapper table{border-radius:0}.table-wrapper thead{position:sticky;inset-block-start:0;z-index:1;background:var(--card)}
@@ -59,7 +66,7 @@ export async function writeDashboard(
 }
 
 /** Escape text for interpolation into HTML. */
-function esc(value: string): string {
+export function esc(value: string): string {
   // The HTML file may be opened in a terminal-rendered viewer or copy/pasted
   // into one, so control bytes must not survive the HTML escaping either.
   return value.replace(/[\u0000-\u001f\u007f-\u009f]+/gu, ' ').replace(/[&<>"']/gu, (char) => ({
@@ -154,7 +161,7 @@ function clusterCases(cluster: FailureCluster): string {
 }
 
 /** Render a table from a header and already-escaped row fragments. */
-function table(headers: readonly string[], rows: readonly string[], label = 'Evaluation data'): string {
+export function table(headers: readonly string[], rows: readonly string[], label = 'Evaluation data'): string {
   return [
     `<div class="table-wrapper" role="region" tabindex="0" aria-label="${esc(label)}">`,
     '<table><thead><tr>',
@@ -165,8 +172,50 @@ function table(headers: readonly string[], rows: readonly string[], label = 'Eva
   ].join('')
 }
 
+/** Chat passes its two local reports directly, with no intermediate trace or temp file. */
+export function renderRegressionDashboard(before: unknown, after: unknown): string {
+  const a = regressionRun(before)
+  const b = regressionRun(after)
+  if (!a || !b) throw new Error('请选择两份回归测试报告')
+  return renderDashboard([a, b])
+}
+
+function comparisonHeader(a:EvalRun,b:EvalRun){
+  const live=!isVirtualRun(a)
+  const diff=configurationDiff(a,b)
+  const changes=diff.filter(r=>r.kind!=='unknown')
+  const missing=diff.filter(r=>r.kind==='unknown')
+  const meter=(run:EvalRun,label:string)=>{
+    const value=run.grading?.taskSuccessRate
+    const width=Math.max(0,Math.min(100,(value??0)*100))
+    return `<div class="meter"><span>${label}</span><i><b style="width:${width}%"></b></i><strong>${rate(value??null)}</strong></div>`
+  }
+  const view=(text:string|null)=>text===null?'—':esc(text.replace(/^([0-9a-f]{12})[0-9a-f]{52}$/u,'$1…'))
+  const labels={changed:'变更',added:'新增',removed:'移除',unknown:'未知'}
+  const list=(rows:typeof diff)=>table(['类型','配置项','状态','A 基线','B 候选','配对数'],rows.map(r=>
+    `<td>${titles[r.group]}</td><td><code>${esc(r.name.replace(/^include:/u,''))}</code></td><td>${labels[r.kind]}</td><td>${view(r.before)}</td><td>${view(r.after)}</td><td>${r.count}</td>`),'配置明细')
+  return `<div lang="zh-CN"><header class="mast"><svg viewBox="0 0 32 32" aria-hidden="true"><path fill="#395fc8" d="M1 4h12l8 12-8 12H1l8-12z"/><path fill="#18ae99" d="M16 4h8l8 12-8 12h-8l8-12z"/></svg><strong>DSH Eval</strong>
+    <nav>${live?'<a href="#config">配置变化</a>':''}<a href="#analysis">详细指标</a></nav><span class="stamp">${new Date(b.createdAt).toISOString().slice(0,10)}</span></header>
+    <section class="pair"><div><h1>${live?'配置对照报告':'行为回归报告'}</h1><p>${esc(a.benchmark)} · 共 ${a.cases.length+b.cases.length} 次执行</p><p>通过率按有评分的执行计算</p></div>
+    <div class="scores">${meter(a,'A　基线')}${meter(b,'B　候选')}</div></section>
+    ${live?'':`<p class="sub">虚拟工作区　${esc(a.model)} → ${esc(b.model)}</p>`}
+    <!--paired-evidence-->
+    ${live?`<section id="config"><div class="blocktitle"><h2>配置变化</h2><span class="small">${changes.length} 项变化　${missing.length} 项未知</span></div>
+      <details class="panel" open><summary>模型、插件、Skill 与指令</summary>${changes.length?list(changes):'<p class="small">没有可确认的变化</p>'}</details>
+      ${missing.length?`<details class="panel"><summary>缺少信息 · ${missing.length}</summary>${list(missing)}<p class="small">* 表示整类快照缺失。未知项不判断增减。</p></details>`:''}</section>`:''}</div>`
+}
+
 /** Render the two-run comparison table from the same rows the markdown report uses. */
 function renderComparison(a: EvalRun, b: EvalRun): string {
+  const changes = regressionChanges(a, b)
+  const behavior = changes === undefined ? '' : '<section class="behavior" lang="zh-CN"><h2>逐项行为变化</h2>'
+    + '<p class="sub">每项显示通过次数与总次数。运行出错的用例不判断变化。</p>'
+    + table(['结果', '任务', '基准', '候选', '候选未通过的检查'], changes.map(row =>
+      '<td><strong class="' + row.change + '">' + changeLabels[row.change] + '</strong></td>'
+      + '<td>' + esc(row.topic) + '<code>' + esc(row.id) + '</code></td>'
+      + '<td>' + row.before + '/' + a.trials + '</td><td>' + row.after + '/' + b.trials + '</td>'
+      + '<td>' + esc(row.reason || '—') + '</td>',
+    ), '逐项行为变化') + '</section>'
   const compared = compareRuns(a, b)
   const rows = compared.filter(row => row.inference === undefined)
     .map(row => [row.metric, row.a, row.b, row.delta]
@@ -232,7 +281,7 @@ function renderComparison(a: EvalRun, b: EvalRun): string {
       ['Tag', 'A task', 'B task', 'Δ task', 'A score', 'B score', 'Δ score', 'Δ score %', 'Δ tool', 'Δ cost/trial', 'Δ latency/trial'],
       segmentRows, 'Segment deltas',
     )}`
-  return `<h2>Run comparison</h2>${table(['Metric', 'A', 'B', 'B − A'], rows, 'Run comparison')}`
+  return behavior + '<details class="analytics" id="analysis"><summary>详细指标与执行统计</summary>' + `<h2>Run comparison</h2>${table(['Metric', 'A', 'B', 'B − A'], rows, 'Run comparison')}`
     + (inferenceRows.length === 0 ? '' : `<h2>Paired inference</h2>${table(['Test', 'Result', 'Interval plot'], inferenceRows, 'Paired inference')}`)
     + caseBlock + significanceBlock + powerNote + segmentDeltaBlock
 }
@@ -427,10 +476,11 @@ export function renderDashboard(runs: readonly EvalRun[], metric: LeaderboardMet
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(runs.map(item => `${item.benchmark} — ${item.model}`).join(' vs '))}</title>
 <style>
-${STYLE}</style>
+${STYLE}${runs.length===2?visualStyle:''}</style>
 </head>
 <body><main>
-<h1>${esc(run.benchmark)}</h1>
+${runs.length===2?comparisonHeader(run,runs[1]!):''}
+<h1${runs.length===2?' hidden':''}>${esc(run.benchmark)}</h1>
 <p class="sub">${esc(run.model)} · ${new Date(run.createdAt).toISOString()} · ${judge === undefined ? 'no judge' : `judge ${esc(judge.model)}`}${run.benchmarkSha256 === undefined ? '' : ` · source ${esc(run.benchmarkSha256.slice(0, 12))}`}</p>
 ${runs.length === 2 ? renderComparison(runs[0]!, runs[1]!) : ''}
 <section class="cards">${cards}</section>
@@ -446,7 +496,8 @@ ${judgeErrorBlock}
 ${clusterBlock}
 <h2>Trials</h2>
 ${table(['Case', 'Trial', 'Status', 'Steps', 'Tokens', 'Latency', 'Task', 'Tool', 'Score', 'Detail'], trialRows, 'Trials')}
-<footer>Generated by dsh-eval · run seed ${run.seed}</footer>
+${runs.length===2?'</details>':''}
+<footer>Generated by dsh-eval · ${isVirtualRun(run) ? 'virtual workspace' : `run seed ${run.seed}`}</footer>
 </main></body>
 </html>
 `

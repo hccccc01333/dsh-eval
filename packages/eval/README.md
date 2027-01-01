@@ -19,7 +19,23 @@ English | [中文](README.zh.md)
 | **CI-ready** | `--require-significance` gate with hard cost/latency budgets |
 | **Zero-asset reports** | Standalone dark-mode HTML dashboards with no external dependencies |
 
-The package is a bundle and a command-line app. Install it into a profile and run benchmarks with:
+Use `ab --affected --diagnose --plan` to preview selection and execution counts offline. Omit `--plan` to run the comparison and isolated reruns. In DSH Web pick the demo from `/regression` to see an in-session comparison.
+
+V0.4 records per-trial model routes, plugin versions and activation, Skill fingerprints and project instructions. Open `index.html` to filter trials and inspect changes or read `configuration.json`. DSH Web clients with extension support expose offline actions in the `/regression` menu.
+
+Run `dsh --profile eval ab reviewed.json --a base.yml --b candidate.yml --out experiment` with two trusted headless patches. Live runs can incur model costs. Keep the output private as it includes raw patches and session traces.
+
+## Agent evaluation center
+
+Open an active DSH session with the plugin enabled and choose **评测 → Agent 评测**. Compare one to four configurations using the six built-in tasks or a local behavior benchmark. Review the inputs, acceptance checks and execution count before confirming. Choose **查看示例报告** to explore a sample without calling a model.
+
+![Agent evaluation setup with sample configurations](https://raw.githubusercontent.com/hccccc01333/dsh-eval/v0.6.0/assets/agent-center.png)
+
+Inspect replies, tool calls and file changes for each trial. The panel reports execution errors separately and calculates pass rates over valid trials. The evaluation lab also supports browser and code checks, blind review, session replay and configuration comparisons. Passive evaluation is opt-in. Live runs can incur charges. Only run trusted tasks and patches, and keep raw traces and workspaces private.
+
+**Behavior regression in 0.6.0.** Use `/regression demo preview` for an offline HTML example. In chat, `retest` validates the suite against a saved baseline and repeats its trial count. Use `dashboard` to compare saved results without another model request. The CLI also offers `dsh --profile eval regression demo` and `dsh-regression demo`. [Usage, data storage and migration](regression/README.md).
+
+Install the bundle in the profile you use. To run benchmarks, use the eval profile.
 
 ```sh
 dsh plugin --profile eval add dsh-eval
@@ -46,6 +62,12 @@ Cases may declare `tags: [hard, ts]`; reports then break results down by
 dimension and group failures by cause.
 
 While a run is in flight, each finished trial writes one bounded line to stderr, e.g. `[eval] 3/12 golden #1 task pass, 1204 ms`. Errors print their sanitized message, and agent-controlled case ids cannot inject newlines. Pass `--quiet` for scripts that want only the final stdout summary.
+
+**Evaluation workbench.** Click **评测** beside New Session. Review corrections under **纠正记录**, export a Benchmark or confirm a model run under **测试集**, and compare reports or export HTML under **评测报告**.
+
+**Experiments and analysis.** The sidebar includes **A/B 实验** for registration and historical imports, **CI 门禁** for local gate results, and **数据工具** for native runs, verification, rejudging, replay, import and export.
+
+**V1.0 personal profiles.** Append `--track main --daily 80` to a trusted A/B run. In an active DSH Web session, click **评测** beside New Session (the blue pulse icon when collapsed) to inspect diagnoses, browse comparable trends, rerun the registered experiment or enable periodic or candidate-patch checks. The daily limit counts headless trials. Automation starts off.
 
 ## See it in action
 

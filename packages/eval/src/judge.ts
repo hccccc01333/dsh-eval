@@ -8,7 +8,8 @@
  * @module dsh-eval/judge
  */
 
-import { BlockAssembler, createMessage, type LlmRuntime } from '@deepseek-ai/dsh-llm'
+import { createMessage, type LlmRuntime } from '@deepseek-ai/dsh-llm'
+import { collectResponse } from '../shared/stream.js'
 import type { ContentBlock } from '@deepseek-ai/dsh-llm'
 import type { BenchmarkCase, BenchmarkJudge, EvalJudgeVerdict, EvalTrace } from './types.ts'
 
@@ -250,8 +251,7 @@ export async function tryJudgeTrial(
  */
 export function llmJudgeChat(stream: LlmRuntime['stream']): JudgeChat {
   return async (request) => {
-    const assembler = new BlockAssembler()
-    for await (const chunk of stream({
+    const response = await collectResponse(stream({
       provider: request.provider,
       model: request.model,
       system: request.system,
@@ -261,11 +261,7 @@ export function llmJudgeChat(stream: LlmRuntime['stream']): JudgeChat {
         source: { kind: 'user' },
       })],
       temperature: 0,
-    })) {
-      assembler.push(chunk)
-    }
-    return assembler.message({ provider: request.provider, model: request.model }).content
-      .flatMap(block => block.type === 'text' ? [block.text] : [])
-      .join('')
+    }))
+    return response.text
   }
 }

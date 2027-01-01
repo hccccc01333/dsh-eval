@@ -17,6 +17,8 @@ import type { BenchmarkJudge } from './types.ts'
 
 /** What the eval app resolved from its command line. */
 export type EvalStartupValues =
+  | { kind: 'ab', benchmarkPath: string, a: string, b: string, out: string, trials?: number, seed?: number, dsh?: string, gate?: boolean, affected?:boolean, confirmTrials?:number, diagnose?:boolean, plan?:boolean, track?:string, daily?:number }
+  | { kind: 'regression', args: string[] }
   | {
     kind: 'run'
     benchmarkPath: string
@@ -240,6 +242,9 @@ export function evalCommand(publish: (values: EvalStartupValues) => void): Comma
     .addHelpText('after', `
 Examples:
   dsh --profile eval validate benchmark.yaml
+  dsh --profile eval regression demo
+  dsh --profile eval ab reviewed.json --a base.yml --b candidate.yml --out experiment
+  dsh --profile eval ab reviewed.json --a base.yml --b candidate.yml --affected --diagnose --plan --out plan
   dsh --profile eval run benchmark.yaml --out run.json
   dsh --profile eval provenance run.json benchmark.yaml
   dsh --profile eval reproduce run.json benchmark.yaml --out replay.json
@@ -252,8 +257,31 @@ Examples:
   dsh --profile eval segments base.json candidate.json
 `)
     .action(() => {
-      program.error('error: eval needs a subcommand: run <benchmark.yaml>, validate <benchmark.yaml>, provenance <run.json> <benchmark.yaml>, report <run.json>, compare <a.json> <b.json>, export <run.json>, rejudge <run.json>, reproduce <run.json> <benchmark.yaml>, dashboard <run.json>, leaderboard <run.json>..., gate <candidate.json>, segments <base.json> <candidate.json>, or import <format> <log.jsonl>')
+      program.error('error: eval needs a subcommand: run <benchmark.yaml>, validate <benchmark.yaml>, provenance <run.json> <benchmark.yaml>, report <run.json>, compare <a.json> <b.json>, export <run.json>, rejudge <run.json>, reproduce <run.json> <benchmark.yaml>, dashboard <run.json>, leaderboard <run.json>..., gate <candidate.json>, segments <base.json> <candidate.json>, regression [args...], or import <format> <log.jsonl>')
     })
+  program.command('ab')
+    .description('compare two trusted DSH headless patches on a reviewed behavior benchmark')
+    .argument('<benchmark>')
+    .requiredOption('--a <file>', 'baseline Cordis patch')
+    .requiredOption('--b <file>', 'candidate Cordis patch')
+    .requiredOption('--out <directory>', 'new private experiment directory')
+    .option('--trials <n>', 'repetitions per case and arm', positiveInteger(program, '--trials'))
+    .option('--seed <n>', 'base seed shared by both arms', integer(program, '--seed'))
+    .option('--dsh <cmd>', 'trusted DSH launcher command')
+    .option('--gate', 'fail if any case regresses')
+    .option('--track <name>', 'register this trusted experiment for history and panel reruns')
+    .option('--daily <n>', 'per-profile headless trial limit per UTC day', positiveInteger(program, '--daily'))
+    .option('--affected', 'select impacted cases only when dependencies are complete')
+    .option('--plan', 'write selection.json and stop before any model requests')
+    .option('--confirm-trials <n>', 'extra paired trials for drops or unstable outcomes', positiveInteger(program, '--confirm-trials'))
+    .option('--diagnose', 'repeat regressions against a fresh control and isolated changes (extra requests)')
+    .action((benchmarkPath, options) => publish({ kind: 'ab', benchmarkPath, ...options }))
+  program.command('regression')
+    .description('turn reviewed corrections into behavior tests (try regression demo)')
+    .helpOption(false)
+    .allowUnknownOption()
+    .argument('[args...]')
+    .action((args: string[]) => publish({ kind: 'regression', args }))
   const run = program.command('run').description('run a benchmark and write its JSON report')
   run
     .argument('<benchmark.yaml>', 'path to the benchmark document')

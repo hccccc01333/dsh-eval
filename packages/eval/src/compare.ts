@@ -6,6 +6,7 @@
  */
 
 import type { EvalRun, EvalTrialResult } from './types.ts'
+import { configurationDiff } from './configuration.ts'
 import { computeCoverage, computeReliability } from './reliability.ts'
 import {
   bonferroni,
@@ -630,6 +631,7 @@ export function renderCompareJson(a: EvalRun, b: EvalRun): string {
   const cases = pairedCases(a, b)
   return `${JSON.stringify({
     baseline: { benchmark: a.benchmark, model: a.model },
+    configuration:configurationDiff(a,b),
     candidate: { benchmark: b.benchmark, model: b.model },
     // `rows` keeps the formatted table for parity with the CLI; `metrics`
     // carries raw numbers so automation never parses a display string.

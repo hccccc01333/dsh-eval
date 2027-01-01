@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.6.0 - 2027-01-01
+
+### Added
+
+- Open the Agent evaluation center from an active DSH Web or Desktop session. Run six built-in tasks or a reviewed behavior benchmark across one to four headless configurations. Inspect responses, actual tool calls and file changes, then repeat a saved setup.
+- Review corrections from local sessions and turn approved examples into reusable regression suites. Optional passive collection, personal profiles, weekly summaries and paired trends help track changes.
+- Compare trusted configurations with `dsh --profile eval ab`. Inspect model routes, plugin and Skill changes, confidence intervals, targeted reruns and diagnostic evidence. Explore blind review, artifact verification, historical replay and configuration comparisons from the panel.
+- Use the bundled `/regression` command and `dsh-regression` executable. Existing reviewed suites and baseline reports remain available without an automatic migration.
+
+### Execution and privacy
+
+- Passive monitoring starts disabled. Live trials can incur model charges. Headless runs use separate working directories and DSH homes. Raw logs, files and configuration copies may contain sensitive data.
+- The Agent panel separates execution errors from valid trials. The CLI's strict pass@1 metric still includes errors and timeouts in its denominator.
+
 ## 0.5.41 - 2026-12-23
 
 ### Changed

@@ -38,6 +38,7 @@ export interface BenchmarkCase {
 
 /** Expected-tool and check-command annotations for scripted grading. */
 export interface BenchmarkExpectation {
+  behavior?: import('./behavior.ts').Behavior
   /** Legacy substring matched against every recorded tool call name. */
   tool?: string
   /** Every listed substring must appear in at least one tool call name. */
@@ -180,6 +181,7 @@ export interface EvalCaseMetrics {
 
 /** Outcome of one case x trial. */
 export interface EvalTrialResult {
+  snapshot?: import('./configuration.ts').Snapshot
   /** Benchmark case id. */
   caseId: string
   /** 1-based trial index. */

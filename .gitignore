@@ -6,5 +6,12 @@ coverage/
 *.tsbuildinfo
 *.log
 *.tgz
+/release/*.html
+/release/rc4-acceptance/
+/release/rc5-acceptance/
+/release/rc6-acceptance/
 .workbuddy-ai/
 .workbuddy/
+/release/rc7-acceptance*/
+/release/rc7-dsh-*.jpg
+/release/rc8-dsh-*.jpg

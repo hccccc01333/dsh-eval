@@ -1,6 +1,4 @@
-# The dsh-eval bundle patch: mounts the eval command-line app over dsh-base.
-# The profile boots, the app parses `run <benchmark.yaml>` / `report <run.json>`,
-# and the plugin spawns one headless dsh per case trial.
+# One bundle. The eval profile owns the CLI. Interactive hosts get /regression.
 - insert:
     - id: eval
       name: 'dsh-eval'

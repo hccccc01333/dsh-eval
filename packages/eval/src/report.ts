@@ -5,8 +5,10 @@
  */
 
 import { readFile } from 'node:fs/promises'
+import { snapshotSchema } from './configuration.ts'
 import { resolve } from 'node:path'
 import { z } from 'zod'
+import { regressionRun } from './regression.ts'
 import { writeTextAtomic } from './atomic-write.ts'
 import { computeAgreement, type AgreementSummary } from './agreement.ts'
 import { clusterFailures, type FailureCluster } from './clusters.ts'
@@ -76,6 +78,7 @@ const judgeVerdictSchema = z.object({
 })
 
 const trialSchema = z.object({
+  snapshot:snapshotSchema.optional(),
   caseId: z.string(),
   trial: z.number(),
   status: z.enum(['completed', 'error']),
@@ -142,6 +145,8 @@ const runReportSchema = z.object({
  */
 export async function loadRunReport(path: string): Promise<EvalRun> {
   const value: unknown = JSON.parse(await readFile(resolve(path), 'utf8'))
+  const regression = regressionRun(value)
+  if (regression !== undefined) return regression
   const parsed = runReportSchema.safeParse(value)
   if (!parsed.success) {
     const detail = parsed.error.issues
@@ -484,7 +489,8 @@ export function renderMarkdownReport(run: EvalRun): string {
   const rows = run.cases.map((result) => {
     const metrics = result.metrics
     const base = metrics === undefined
-      ? ['–', '–', '–', '–', '–', '–', '–', '–', '–', '–']
+      ? ['–', '–', '–', '–', '–', '–', '–', '–',
+        formatGrade(result.grade?.taskSuccess ?? null), formatGrade(result.grade?.toolSelectionAccuracy ?? null)]
       : [
         String(metrics.steps),
         String(metrics.toolCalls),
@@ -513,7 +519,9 @@ export function renderMarkdownReport(run: EvalRun): string {
     ]
     : []
   const aggregateCells = aggregate === null
-    ? ['no completed trials', '–', '–', '–', '–', '–', '–', '–', '–', '–', '–']
+    ? [run.grading === null ? 'no completed trials' : 'graded',
+      '–', '–', '–', '–', '–', '–', '–', '–',
+      formatRate(run.grading?.taskSuccessRate ?? null), formatRate(run.grading?.toolSelectionAccuracyRate ?? null)]
     : [
       'completed',
       aggregate.steps.toFixed(1),
@@ -561,7 +569,7 @@ export function renderMarkdownReport(run: EvalRun): string {
     ...(run.grading?.judgeFailures ? [`- judge failures: ${run.grading.judgeFailures}`] : []),
     `- trials per case: ${run.trials}`,
     `- created: ${new Date(run.createdAt).toISOString()}`,
-    `- traces: ${run.tempRoot}`,
+    `- traces: ${run.tempRoot || 'none (virtual workspace)'}`,
     coverageLine,
     '',
     ...header,

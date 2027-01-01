@@ -14,6 +14,8 @@
  */
 
 import { spawn } from 'node:child_process'
+import {capture} from './configuration.ts'
+import { checkBehavior, seedBehavior } from './behavior.ts'
 import { cp, mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -33,6 +35,8 @@ const MAX_OUTPUT_BYTES = 512 * 1024
 
 /** Runtime overrides applied to a loaded benchmark. */
 export interface RunOptions {
+  /** Reject partial DSH plugin activation in controlled configuration comparisons. */
+  requireActivation?: boolean
   /** Override the benchmark's dsh command argv. */
   command?: readonly string[]
   /** Override the benchmark's spawned profile. */
@@ -156,6 +160,10 @@ async function gradeTrial(
 ): Promise<EvalGrade> {
   const expected = caseValue.expected
   if (expected === undefined) return { taskSuccess: null, toolSelectionAccuracy: null }
+  if (expected.behavior) return {
+    taskSuccess: await checkBehavior(workspace, expected.behavior, trace),
+    toolSelectionAccuracy: null,
+  }
   // Every configured check is a set predicate (some/every/any regex match), so
   // repeated calls are redundant. A trial with 100 calls to 5 tools would
   // otherwise start 100 regex workers instead of 5.
@@ -354,6 +362,7 @@ async function runCaseTrial(
   trial: number,
   root: string,
   judgeChat: JudgeChat | undefined,
+  requireActivation: boolean,
 ): Promise<EvalTrialResult> {
   const timeoutMs = caseValue.timeoutMs ?? benchmark.timeoutMs
   const trialDir = join(root, `${caseSegment(caseValue.id)}-${trial}`)
@@ -362,6 +371,7 @@ async function runCaseTrial(
   await mkdir(workspace, { recursive: true })
   await mkdir(dshHome, { recursive: true, mode: 0o700 })
   if (caseValue.workspace !== undefined) await cp(caseValue.workspace, workspace, { recursive: true })
+  if (caseValue.expected?.behavior) await seedBehavior(workspace, caseValue.expected.behavior)
   const replayFixture = benchmark.replay === undefined
     ? undefined
     : join(benchmark.replay.dir, `${caseSegment(caseValue.id)}-${trial}`)
@@ -382,7 +392,10 @@ async function runCaseTrial(
     replay = { file: primary, childFiles: logs.slice(1) }
   }
   const overlayPath = join(trialDir, 'eval.cordis.yml')
-  await writeFile(overlayPath, evalOverlay(replay), 'utf8')
+  const preset = requireActivation ? '- id: permission\n  config:\n    defaultPreset: workspace-write\n' : ''
+  const observer = new URL('../shared/capture.js', import.meta.url).href
+  const hook = '- insert:\n    - id: eval-capture\n      name: '+JSON.stringify(observer)+'\n'
+  await writeFile(overlayPath, evalOverlay(replay) + preset + hook, 'utf8')
   let outcome: SpawnOutcome
   try {
     outcome = await runCommand(
@@ -410,6 +423,13 @@ async function runCaseTrial(
     }
   }
   const tracePaths = await findSessionLogs(dshHome)
+  if (requireActivation && /\b(?:entry|entries) did not activate\b/u.test(outcome.stderr)) {
+    return {
+      caseId: caseValue.id, trial, status: 'error', tracePaths,
+      error: 'DSH plugin activation failed: ' + outcome.stderr.slice(0, 2000),
+      exitCode: outcome.exitCode, timedOut: outcome.timedOut,
+    }
+  }
   if (tracePaths.length === 0) {
     return {
       caseId: caseValue.id,
@@ -440,6 +460,7 @@ async function runCaseTrial(
       tracePath: primaryPath,
       tracePaths: loaded.map(entry => entry.path),
       traceSha256: traceDigest(trace),
+      snapshot: await capture(dshHome,trace),
       exitCode: outcome.exitCode,
       timedOut: outcome.timedOut,
       metrics,
@@ -526,10 +547,14 @@ export async function runBenchmark(benchmark: Benchmark, options: RunOptions = {
       if (task === undefined) return
       let result: EvalTrialResult
       try {
-        result = await runCaseTrial(effective, task.caseValue, task.trial, root, options.judgeChat)
+        result = await runCaseTrial(effective, task.caseValue, task.trial, root, options.judgeChat, options.requireActivation === true)
       } catch (error) {
         failure = { error }
         continue
+      }
+      if(!result.snapshot){
+        const home=join(root,caseSegment(result.caseId)+'-'+result.trial,'dsh-home')
+        result.snapshot=await capture(home,{events:[]})
       }
       results[index] = result
       const progress = ++finished

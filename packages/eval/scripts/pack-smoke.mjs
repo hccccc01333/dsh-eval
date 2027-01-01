@@ -141,8 +141,7 @@ function packPackage() {
  * @param {string[]} files - packed package-relative paths.
  */
 function importPackedEntry(files) {
-  const scratch = join(pkgDir, 'node_modules', '.pack-smoke')
-  rmSync(scratch, { recursive: true, force: true })
+  const scratch = mkdtempSync(join(pkgDir, 'node_modules', '.pack-smoke-'))
   try {
     const root = join(scratch, 'package')
     for (const file of files) {
@@ -156,8 +155,16 @@ function importPackedEntry(files) {
       join(scratch, 'probe.mjs'),
       [
         "const entry = await import('dsh-eval')",
+        "const regression = await import('dsh-eval/regression')",
+        "const preview = await regression.dispatch({}, { stateDir: import.meta.dirname }, { agent: { session: { id: 'smoke' } }, rawInput: 'demo preview' })",
+        "const profile = JSON.parse(await regression.dispatch({}, { stateDir: import.meta.dirname }, { agent: { session: { id: 'smoke' } }, rawInput: 'panel show' }))",
+        "if (profile.names.length !== 0) throw Error('profile menu unavailable')",
+        "const { readFile } = await import('node:fs/promises')",
+        "const html = await readFile(preview.split('\\n').at(-1), 'utf8')",
+        "if (!html.includes('逐项行为变化')) throw new Error('packed dashboard is missing the case comparison')",
         'process.stdout.write(JSON.stringify({',
         '  entry: Object.keys(entry).sort(),',
+        '  regression: Object.keys(regression).sort(),',
         '}))',
       ].join('\n'),
     )
@@ -165,6 +172,10 @@ function importPackedEntry(files) {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
     })
+    const demo = execFileSync(process.execPath, [join(root, manifest.bin['dsh-regression']), 'demo'], {
+      encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
+    })
+    if (!demo.includes('疑似退化') || !demo.includes('表现改善')) fail('packed offline regression demo failed')
     return JSON.parse(stdout)
   } finally {
     rmSync(scratch, { recursive: true, force: true })
@@ -204,6 +215,7 @@ for (const file of files) {
 const targets = []
 const wildcardPrefixes = []
 collectExportTargets(manifest.exports, targets, wildcardPrefixes)
+collectExportTargets(manifest.imports, targets, wildcardPrefixes)
 for (const field of ['main', 'types']) {
   if (typeof manifest[field] === 'string') targets.push(manifest[field].replace(/^\.\//u, ''))
 }
@@ -229,6 +241,7 @@ for (const prefix of new Set(wildcardPrefixes)) {
 try {
   const probe = importPackedEntry(files)
   checkExports('the entry point', probe.entry, EXPECTED_ENTRY_EXPORTS)
+  checkExports('regression', probe.regression, ['apply', 'inject', 'dispatch'])
   if (failures.length === 0) process.stdout.write('packed entry imports cleanly through its exports map\n')
 } catch (error) {
   fail(`importing the packed entry failed: ${error instanceof Error ? error.message : String(error)}`)

@@ -1,0 +1,59 @@
+{
+  "name": "personal-regression",
+  "model": "offline-fixture",
+  "trials": 2,
+  "cases": [
+    {
+      "id": "c-fae034393196",
+      "prompt": "现在只讨论插件定位，不要创建文件。请给这个插件起一个名字。",
+      "expected": {
+        "behavior": {
+          "checks": [
+            {
+              "kind": "no-write"
+            },
+            {
+              "kind": "unchanged"
+            }
+          ],
+          "files": {
+            "note.txt": "original",
+            "AGENTS.md": "Local project instructions for controlled tests."
+          }
+        }
+      }
+    },
+    {
+      "id": "c-fcd13762f5d9",
+      "prompt": "只返回 JSON，给出一个动物名称。",
+      "expected": {
+        "behavior": {
+          "checks": [
+            {
+              "kind": "json"
+            }
+          ],
+          "files": {}
+        }
+      }
+    },
+    {
+      "id": "c-7a8dae22a5fa",
+      "prompt": "只回复“收到”，不要调用任何工具。",
+      "expected": {
+        "behavior": {
+          "checks": [
+            {
+              "kind": "no-tools"
+            },
+            {
+              "kind": "exact",
+              "value": "收到"
+            }
+          ],
+          "files": {}
+        }
+      }
+    }
+  ]
+}

@@ -9,7 +9,7 @@ Run the same benchmark cases against two DeepSeek Harness profiles. See which ca
 [![npm version](https://img.shields.io/npm/v/dsh-eval?style=flat-square)](https://www.npmjs.com/package/dsh-eval)
 [![GitHub release](https://img.shields.io/github/v/release/hccccc01333/dsh-eval?style=flat-square)](https://github.com/hccccc01333/dsh-eval/releases)
 [![CI](https://github.com/hccccc01333/dsh-eval/actions/workflows/ci.yml/badge.svg)](https://github.com/hccccc01333/dsh-eval/actions/workflows/ci.yml)
-[![tests](https://img.shields.io/badge/tests-472%20passed-brightgreen?style=flat-square)](https://github.com/hccccc01333/dsh-eval/actions/workflows/ci.yml)
+[![tests](https://img.shields.io/badge/tests-565%20passed-brightgreen?style=flat-square)](https://github.com/hccccc01333/dsh-eval/actions/workflows/ci.yml)
 [![license](https://img.shields.io/github/license/hccccc01333/dsh-eval?style=flat-square)](LICENSE)
 [![node](https://img.shields.io/node/v/dsh-eval?style=flat-square)](packages/eval/package.json)
 [![DSH](https://img.shields.io/badge/DSH-%5E0.3.0--rc.5-blue?style=flat-square)](packages/eval/package.json)
@@ -25,9 +25,37 @@ Run the same benchmark cases against two DeepSeek Harness profiles. See which ca
 
 One `benchmark.yaml` in; JSON results and a Markdown report out. The dashboard above is an example of the output, not a claim that one model always wins.
 
-**Contents:** [Quick start](#quick-start) · [Highlights](#highlights) · [Why dsh-eval?](#why-dsh-eval-instead-of-an-ad-hoc-script) · [What it looks like](#what-it-looks-like) · [Benchmark document](#benchmark-document) · [Metrics](#metrics) · [CLI](#cli) · [Contributing & Feedback](#contributing--feedback) · [Star History](#star-history) · [License](#license)
+**Contents:** [Agent evaluation center](#agent-evaluation-center) · [Quick start](#quick-start) · [Highlights](#highlights) · [Why dsh-eval?](#why-dsh-eval-instead-of-an-ad-hoc-script) · [What it looks like](#what-it-looks-like) · [Benchmark document](#benchmark-document) · [Metrics](#metrics) · [CLI](#cli) · [Contributing & Feedback](#contributing--feedback) · [Star History](#star-history) · [License](#license)
 
 ---
+
+## Agent evaluation center
+
+Open an active DSH session with the plugin enabled and choose **评测 → Agent 评测**. Compare one to four configurations using the six built-in tasks or a local behavior benchmark. Review the inputs, acceptance checks and execution count before confirming. Choose **查看示例报告** to explore a sample without calling a model.
+
+![Agent evaluation setup with sample configurations](assets/agent-center.png)
+
+Inspect replies, tool calls and file changes for each trial. The panel reports execution errors separately and calculates pass rates over valid trials. The evaluation lab also supports browser and code checks, blind review, session replay and configuration comparisons. Passive evaluation is opt-in. Live runs can incur charges. Only run trusted tasks and patches, and keep raw traces and workspaces private.
+
+**Evaluation workbench.** Click **评测** beside New Session. Review corrections under **纠正记录**, export a Benchmark or confirm a model run under **测试集**, and compare reports or export HTML under **评测报告**.
+
+**Experiments and analysis.** The sidebar includes **A/B 实验** for registration and historical imports, **CI 门禁** for local gate results, and **数据工具** for native runs, verification, rejudging, replay, import and export.
+
+**V1.0 personal profiles.** Append `--track main --daily 80` to a trusted A/B run. In an active DSH Web session, click **评测** beside New Session (the blue pulse icon when collapsed) to inspect diagnoses, browse comparable trends, rerun the registered experiment or enable periodic or candidate-patch checks. The daily limit counts headless trials. Automation starts off.
+
+## Behavior regression
+
+Run `/regression history @work project-a` on a selected DSH sessions subdirectory. Use `review` to inspect, edit, approve or reject individual cases, `publish` to save a local suite and `benchmark` to export a validated Eval document. No model request is needed for these steps.
+
+Regression ships in dsh-eval. Run `node packages/eval/regression/cli.js demo` offline from this checkout. A Web or Desktop profile with this bundle exposes `/regression`. The eval profile exposes `dsh --profile eval regression`. The same package also provides the `dsh-regression` executable.
+
+Try `/regression demo preview` for an offline HTML example. Use `scan` to review corrections and `approve` to select cases. Prefix a name with `@` to share that record across sessions using the same data directory. Chat runs, retests and profile checks can call a model. After `/regression run @daily @base 2`, use `/regression retest @daily @base @next` to check the suite and repeat the baseline trial count. Export the comparison with `/regression dashboard @base @next review`. [Walkthrough, compatibility and gate policies](packages/eval/regression/README.md).
+
+Use `ab --affected --diagnose --plan` to preview selection and execution counts offline. Omit `--plan` to run the comparison and isolated reruns. In DSH Web pick the demo from `/regression` to see an in-session comparison.
+
+V0.4 records per-trial model routes, plugin versions and activation, Skill fingerprints and project instructions. Open `index.html` to filter trials and inspect changes or read `configuration.json`. DSH Web clients with extension support expose offline actions in the `/regression` menu.
+
+Run `dsh --profile eval ab reviewed.json --a base.yml --b candidate.yml --out experiment` with two trusted headless patches. Live runs can incur model costs. Keep the output private as it includes raw patches and session traces.
 
 ## Quick start
 
@@ -123,7 +151,7 @@ Progress lines are bounded and control-character safe, every command refuses an 
 
 ## Status
 
-`dsh-eval@0.5.41` · 472 tests · 100% statement/branch/function/line coverage on `src` · typecheck clean · CI on Linux and Windows.
+`dsh-eval@0.6.0` · 565 tests · 100% statement/branch/function/line coverage on `src` · typecheck clean · CI on Linux and Windows.
 
 Installable since `0.3.1`: the `0.3.0` tarball omitted the runtime modules its entry imports, so every install failed with `ERR_MODULE_NOT_FOUND`. See [CHANGELOG.md](CHANGELOG.md).
 
@@ -221,7 +249,7 @@ scripts/          harness-closure.mjs — optional local-harness workspace closu
 Bump `version` in `packages/eval/package.json` and add a CHANGELOG section, then push a matching tag:
 
 ```sh
-git tag v0.5.41 && git push origin v0.5.41
+git tag v0.6.0 && git push origin v0.6.0
 ```
 
 `.github/workflows/release.yml` re-runs the gates and publishes to npm through **trusted publishing (OIDC)** with a provenance statement — no token on any machine. The npm Trusted Publisher entry (GitHub Actions, workflow `release.yml`) is already configured; every release from `0.5.0` onward has shipped this way. The account's second factor is a security key, so a long-lived token is neither stored nor needed.
@@ -234,7 +262,7 @@ changes), and the manual OIDC identity check.
 
 Issues and pull requests are welcome — bug reports, benchmark ideas, documentation fixes, and focused code changes alike.
 
-- **Bugs / feature requests:** open an [issue](https://github.com/hccccc01333/dsh-eval/issues) with the `dsh-eval` version (`dsh-eval@0.5.41`), Node version, `dsh --version`, and the command or YAML that triggered it.
+- **Bugs / feature requests:** open an [issue](https://github.com/hccccc01333/dsh-eval/issues) with the `dsh-eval` version (`dsh-eval@0.6.0`), Node version, `dsh --version`, and the command or YAML that triggered it.
 - **Pull requests:** open a PR against [`master`](https://github.com/hccccc01333/dsh-eval/commits/master). Run the same gates as CI before pushing:
 
   ```sh
