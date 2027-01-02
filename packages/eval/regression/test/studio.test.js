@@ -1,13 +1,42 @@
 import { test, expect, vi, afterEach } from 'vitest'
-import { mkdtemp, writeFile, readFile, mkdir } from 'node:fs/promises'
+import { mkdtemp, writeFile, readFile, mkdir, realpath } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { dispatch } from '../index.js'
+import { launcher } from '../src/studio.js'
 import { demo } from '../src/demo.js'
 import { save } from '../src/common.js'
 
 afterEach(() => vi.unstubAllEnvs())
+test('desktop resolves the host CLI from its install anchor outside the plugin tree', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'desktop host-'))
+  const pkg = join(root, 'node_modules', '@deepseek-ai', 'dsh')
+  const anchor = join(root, 'package.json')
+  const ctx = { get: (name) => name === 'profileContext' && { installAnchor: anchor } }
+  const host = { ctx, config: {} }
+  const fallback = launcher({ ctx: {}, config: {} })
+  expect(launcher(host)).toEqual(fallback)
+  await mkdir(join(pkg, 'lib'), { recursive: true })
+  await writeFile(join(pkg, 'package.json'), JSON.stringify({ exports: { '.': './index.js' } }))
+  expect(launcher(host)).toEqual(fallback)
+  const otherRoot = await mkdtemp(join(tmpdir(), 'host with CLI-'))
+  const cli = join(otherRoot, 'node_modules', '@deepseek-ai', 'dsh', 'lib')
+  await mkdir(cli, { recursive: true })
+  await writeFile(join(cli, 'bin.js'), '')
+  const desktop = { get: () => ({ installAnchor: join(otherRoot, 'package.json') }) }
+  expect(launcher({ ctx: desktop, config: {} })).toEqual([process.execPath, await realpath(join(cli, 'bin.js'))])
+  expect(launcher({ ctx: desktop, config: { studioLauncher: ['custom'] } })).toEqual(['custom'])
+  expect(() => launcher({ ctx: { get: () => ({ installAnchor: 'relative' }) }, config: {} })).toThrow()
+  const scope = join(root, 'app.asar', 'dsh', 'node_modules', '@deepseek-ai')
+  vi.stubEnv('ELECTRON_RUN_AS_NODE', '1')
+  const packaged = { get: () => ({ installAnchor: join(scope, 'dsh', 'package.json') }) }
+  expect(launcher({ ctx: packaged, config: {} })).toEqual([
+    process.execPath, '--expose-internals', join(scope, 'dsh-desktop-host', 'lib', 'cli.js'),
+  ])
+  expect(launcher({ ctx: desktop, config: {} })).toEqual([process.execPath, await realpath(join(cli, 'bin.js'))])
+})
+
 async function setup() {
   const root = await mkdtemp(join(tmpdir(), 'studio-'))
   const host = {

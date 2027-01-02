@@ -2,7 +2,7 @@
 // never paths, shell commands, arbitrary launchers, or Cordis patches.
 import { createRequire } from 'node:module'
 import { randomUUID } from 'node:crypto'
-import { join, resolve, relative, isAbsolute } from 'node:path'
+import { dirname, join, resolve, relative, isAbsolute } from 'node:path'
 import { mkdir, readdir, realpath } from 'node:fs/promises'
 import { digest, readJson, readText, save, saveText, requireThat, recordPath, redact } from './common.js'
 import { profileCommand, track } from './profile.js'
@@ -36,17 +36,30 @@ const operations = [
   'regressionGate',
   ...paid,
 ]
-function launcher(config) {
+export function launcher({ config, ctx }) {
   if (config.studioLauncher) return config.studioLauncher
   // A separately installed plugin is sometimes outside the desktop host's node_modules.
   const cli = process.argv[1]
   if (cli && /[\\/]@deepseek-ai[\\/]dsh[\\/]lib[\\/]bin\.js$/i.test(cli)) return [process.execPath, cli]
-  try {
-    const bin = createRequire(import.meta.url).resolve('@deepseek-ai/dsh/lib/bin.js')
-    return [process.execPath, bin]
-  } catch {
-    return ['dsh']
+  // In Desktop the entry can be a host worker. Resolve from the running
+  // profile's installation before trying the plugin's own dependency tree.
+  // Only the host may supply this anchor, never a benchmark or a panel request.
+  const anchor = ctx.get?.('profileContext')?.installAnchor
+  // The Windows desktop launcher runs Electron in Node mode. Its public
+  // dsh.cmd invokes the Desktop CLI inside the archive, not a shell on PATH.
+  if (process.env.ELECTRON_RUN_AS_NODE === '1' &&
+      /[\\/]app\.asar[\\/]dsh[\\/]node_modules[\\/]@deepseek-ai[\\/]dsh[\\/]package\.json$/i.test(anchor)) {
+    return [process.execPath, '--expose-internals', join(dirname(anchor), '..', 'dsh-desktop-host', 'lib', 'cli.js')]
   }
+  for (const base of [anchor, import.meta.url]) {
+    if (!base) continue
+    try {
+      return [process.execPath, createRequire(base).resolve('@deepseek-ai/dsh/lib/bin.js')]
+    } catch (error) {
+      if (error.code !== 'MODULE_NOT_FOUND' && error.code !== 'ERR_PACKAGE_PATH_NOT_EXPORTED') throw error
+    }
+  }
+  return ['dsh']
 }
 function number(value, min, max, def) {
   const n = Number(value ?? def)
@@ -134,15 +147,15 @@ async function catalog({ root, dir, library }) {
 }
 
 export async function studio(env, input) {
-  const { root, sessionId, ctx, config, signal } = env
+  const { root, sessionId, ctx, signal } = env
   const { kind } = input
   if (kind === 'agent') {
     const { agentCenter } = await import('./agent-trials.js')
-    return agentCenter(env, input, await catalog(env), launcher(config))
+    return agentCenter(env, input, await catalog(env), launcher(env))
   }
   if (kind === 'lab') {
     const { lab } = await import('./lab.js')
-    return lab(env, input, await catalog(env), launcher(config))
+    return lab(env, input, await catalog(env), launcher(env))
   }
   requireThat(operations.includes(kind), '未知评测工具')
   const { home, data, pick } = await catalog(env)
@@ -197,7 +210,7 @@ export async function studio(env, input) {
     const code = count('inconclusive') ? 2 : count('drop') ? 1 : 0
     return { code, text: '退化 ' + count('drop') + ' 项 · 无法判断 ' + count('inconclusive') + ' 项' }
   }
-  const launch = launcher(config)
+  const launch = launcher(env)
   let text = '',
     errors = ''
   const io = {

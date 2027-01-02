@@ -71,11 +71,6 @@ async function inspectTrial(
     if (item.status === 'completed') {
       if (item.timedOut || item.exitCode !== 0)
         throw new Error(item.timedOut ? 'timeout' : 'exit ' + item.exitCode)
-      for (const trace of traces) {
-        const end = trace.events.filter((e) => e.type === 'turn/start' || e.type === 'turn/end').at(-1)
-        if (end?.type !== 'turn/end' || end.data.reason.kind !== 'completed')
-          throw new Error('incomplete turn')
-      }
     }
   } catch (error) {
     item.status = 'error'

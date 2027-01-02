@@ -267,6 +267,25 @@ describe('dsh-eval benchmark runner', () => {
     expect(run.aggregate).toBeNull()
   })
 
+  it('does not score a failed or interrupted primary turn even if a session log exists', async () => {
+    process.env.FAKE_DASH_MODE = 'log'
+    const dir = tempDir()
+    const log = join(dir, 'turn.jsonl')
+    process.env.FAKE_DASH_LOG = log
+    const fixture = readFileSync(FIXTURE_LOG, 'utf8').trim().split(/\r?\n/u)
+    for (const failed of [true, false]) {
+      const lines = fixture.slice(0, -1)
+      if (failed) lines.push(fixture.at(-1)!.replace('"kind":"completed"', '"kind":"error","error":{"message":"private diagnostic"}'))
+      writeFileSync(log, lines.join('\n') + '\n')
+      const run = await runBenchmark(buildBenchmark({ trials: 1 }), { tempRoot: dir })
+      expect(run.cases[0]).toMatchObject({
+        status: 'error', error: failed ? 'DSH turn ended with error' : 'DSH incomplete turn',
+      })
+      expect(run.cases[0]?.grade).toBeUndefined()
+      expect(run.aggregate).toBeNull()
+    }
+  })
+
   it('includes the child stderr tail in the error', async () => {
     process.env.FAKE_DASH_MODE = 'stderr'
     const run = await runBenchmark(buildBenchmark({ trials: 1 }), { tempRoot: tempDir() })
@@ -566,6 +585,9 @@ describe('dsh-eval benchmark runner', () => {
     expect(result?.metrics?.toolCalls).toBe(2)
     expect(result?.metrics?.toolResults).toBe(2)
     expect(result?.metrics?.retries).toBe(0)
+    process.env.FAKE_DASH_MODE = 'partial-child'
+    const partial = await runBenchmark(buildBenchmark({ trials: 1 }), { tempRoot: tempDir() })
+    expect(partial.cases[0]).toMatchObject({ status: 'error', error: 'DSH incomplete turn' })
   })
 
   it('runs the LLM judge seam and pools verdicts', async () => {
@@ -630,7 +652,13 @@ describe('dsh-eval benchmark runner', () => {
     const run = await runBenchmark(buildBenchmark({ trials: 1, replay: { dir: replayDir } }), { tempRoot: tempDir() })
     expect(run.cases[0]?.status).toBe('completed')
     const overlay = readFileSync(join(run.tempRoot, 'hello-1', 'eval.cordis.yml'), 'utf8')
-    expect(overlay).toContain('llm-replay')
+    expect(overlay).toContain('- insert:\n    - id: llm-replay')
+    expect(overlay).toContain(JSON.stringify(import.meta.resolve('@deepseek-ai/dsh-llm-replay')))
+    expect(overlay).toContain('provider: eval-replay')
+    expect(overlay).toContain('defaultPreset: workspace-write')
+    for (const id of ['llm-deepseek', 'llm-deepseek-account', 'llm-pi-ai', 'session-title-llm']) {
+      expect(overlay).toContain(`- id: ${id}\n  disabled: true`)
+    }
     expect(overlay).toContain(JSON.stringify(join(fixtureDir, 'session.jsonl')))
     expect(overlay).toContain(JSON.stringify([childLog]))
     const childlessReplay = tempDir()
@@ -643,6 +671,11 @@ describe('dsh-eval benchmark runner', () => {
     )
     const childlessOverlay = readFileSync(join(childless.tempRoot, 'hello-1', 'eval.cordis.yml'), 'utf8')
     expect(childlessOverlay).not.toContain('childFiles:')
+    process.env.FAKE_DASH_MODE = 'inactive'
+    const inactive = await runBenchmark(
+      buildBenchmark({ trials: 1, replay: { dir: childlessReplay } }), { tempRoot: tempDir() },
+    )
+    expect(inactive.cases[0]).toMatchObject({ status: 'error', error: expect.stringContaining('activation failed') })
   })
 
   it('reports a missing replay fixture as an error trial', async () => {

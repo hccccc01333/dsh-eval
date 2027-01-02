@@ -9,10 +9,10 @@
 [![npm version](https://img.shields.io/npm/v/dsh-eval?style=flat-square)](https://www.npmjs.com/package/dsh-eval)
 [![GitHub release](https://img.shields.io/github/v/release/hccccc01333/dsh-eval?style=flat-square)](https://github.com/hccccc01333/dsh-eval/releases)
 [![CI](https://github.com/hccccc01333/dsh-eval/actions/workflows/ci.yml/badge.svg)](https://github.com/hccccc01333/dsh-eval/actions/workflows/ci.yml)
-[![tests](https://img.shields.io/badge/tests-565%20passed-brightgreen?style=flat-square)](https://github.com/hccccc01333/dsh-eval/actions/workflows/ci.yml)
+[![tests](https://img.shields.io/badge/tests-567%20passed-brightgreen?style=flat-square)](https://github.com/hccccc01333/dsh-eval/actions/workflows/ci.yml)
 [![license](https://img.shields.io/github/license/hccccc01333/dsh-eval?style=flat-square)](LICENSE)
 [![node](https://img.shields.io/node/v/dsh-eval?style=flat-square)](packages/eval/package.json)
-[![DSH](https://img.shields.io/badge/DSH-%5E0.3.0--rc.5-blue?style=flat-square)](packages/eval/package.json)
+[![DSH](https://img.shields.io/badge/DSH-0.4.0--rc.2-blue?style=flat-square)](packages/eval/package.json)
 [![platform](https://img.shields.io/badge/platform-Linux%20%7C%20Windows-lightgrey?style=flat-square)](https://github.com/hccccc01333/dsh-eval/actions/workflows/ci.yml)
 [![GitHub stars](https://img.shields.io/github/stars/hccccc01333/dsh-eval?style=flat-square&logo=github&logoColor=white)](https://github.com/hccccc01333/dsh-eval?tab=stargazers)
 [![GitHub forks](https://img.shields.io/github/forks/hccccc01333/dsh-eval?style=flat-square&logo=github&logoColor=white)](https://github.com/hccccc01333/dsh-eval/forks)
@@ -117,7 +117,7 @@ V0.4 支持逐轮检查模型路由、插件状态和版本、Skill 与项目指
 
 ## 状态
 
-`dsh-eval@0.6.0` · 565 个测试 · `src` 语句/分支/函数/行覆盖率 100% · 类型检查干净 · Linux 与 Windows 双平台 CI。
+`dsh-eval@0.6.1` · 567 个测试 · `src` 语句/分支/函数/行覆盖率 100% · 类型检查干净 · Linux 与 Windows 双平台 CI。
 
 `0.3.1` 起可安装：`0.3.0` 的 tarball 漏掉了入口 import 的运行时模块，导致每次安装都报 `ERR_MODULE_NOT_FOUND`。详见 [CHANGELOG.md](CHANGELOG.md)。
 
@@ -130,7 +130,7 @@ pnpm add dsh-eval
 dsh plugin --profile eval add dsh-eval
 ```
 
-npm 包对齐官方 `@deepseek-ai/*` 发布版（`^0.3.0-rc.5` peer），本仓库的 workspace 也解析同一批版本，所以从 clone 构建出来和用户装到的东西一致，不需要链接 harness 检出：
+工作区使用 DSH `0.4.0-rc.2` 和 Cordis `4.3.0`。兼容 DSH `0.3.0-rc.5`，也已在 `0.4.1-alpha.2` 上验证命令行和离线回放。桌面端使用随应用提供的启动器。
 
 ```sh
 git clone https://github.com/hccccc01333/dsh-eval.git
@@ -234,14 +234,14 @@ packages/eval/    插件 bundle + CLI 应用 + 测试
 scripts/          harness-closure.mjs —— 可选的本地 harness workspace 闭包
 ```
 
-回放（`replay.dir`）需要源码构建的 `dsh`；其余功能用发布版 peer 即可。
+离线回放使用已安装的 DSH 和本地 `@deepseek-ai/dsh-llm-replay`。仅使用可信的录制记录，回放时仍可能执行工具。
 
 ## 发版
 
 改 `packages/eval/package.json` 的 `version` 并在 CHANGELOG 里加一节，然后推同名 tag：
 
 ```sh
-git tag v0.6.0 && git push origin v0.6.0
+git tag v0.6.1 && git push origin v0.6.1
 ```
 
 `.github/workflows/release.yml` 会重跑各道闸门，再通过 **trusted publishing（OIDC）** 带 provenance 发布到 npm，任何机器上都不需要存 token。npm 的 Trusted Publisher 登记（GitHub Actions，workflow 填 `release.yml`）已完成，自 `0.5.0` 起的所有版本均由此发布。账号的第二因子是安全密钥，因此既不存储也不依赖长期 token。
@@ -253,7 +253,7 @@ git tag v0.6.0 && git push origin v0.6.0
 
 欢迎提交 issue 和 pull request —— bug 报告、benchmark 想法、文档修正和聚焦的代码改动都欢迎。
 
-- **Bug / 功能请求：** 在 [Issues](https://github.com/hccccc01333/dsh-eval/issues) 提交，附上 `dsh-eval` 版本（`dsh-eval@0.6.0`）、Node 版本、`dsh --version`，以及触发问题的命令或 YAML。
+- **Bug / 功能请求：** 在 [Issues](https://github.com/hccccc01333/dsh-eval/issues) 提交，附上 `dsh-eval` 版本（`dsh-eval@0.6.1`）、Node 版本、`dsh --version`，以及触发问题的命令或 YAML。
 - **Pull request：** 请向 [`master`](https://github.com/hccccc01333/dsh-eval/commits/master) 提 PR。推送前跑一遍与 CI 相同的闸门：
 
   ```sh

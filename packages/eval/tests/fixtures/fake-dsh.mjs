@@ -17,7 +17,7 @@ if (mode === 'log' || mode === 'badlog' || mode === 'delay') {
     copyFileSync(process.env.FAKE_DASH_LOG, target)
   }
 }
-if (mode === 'merge') {
+if (mode === 'merge' || mode === 'partial-child') {
   const project = join(process.env.DSH_HOME, 'sessions', 'project')
   const parentDir = join(project, 'session-parent')
   mkdirSync(parentDir, { recursive: true })
@@ -32,11 +32,12 @@ if (mode === 'merge') {
     '{"seq":3,"type":"tool/call","time":1700000001003,"data":{"turn":1,"step":1,"callId":"child-1","name":"bash","arguments":"{}"}}',
     '{"seq":4,"type":"tool/result","time":1700000001100,"surfaceOp":"append","data":{"turn":1,"step":1,"message":{"id":"r","role":"tool","content":[{"type":"text","text":"ok"}],"source":{"kind":"tool","callId":"child-1"},"toolCallId":"child-1","isError":false}}}',
     '{"seq":5,"type":"step/end","time":1700000001101,"data":{"turn":1,"step":1}}',
-    '{"seq":6,"type":"turn/end","time":1700000001102,"data":{"turn":1,"reason":{"kind":"completed"}}}',
+    mode === 'partial-child' ? '' : '{"seq":6,"type":"turn/end","time":1700000001102,"data":{"turn":1,"reason":{"kind":"completed"}}}',
     '',
   ].join('\n'))
 }
 if (mode === 'stderr') process.stderr.write('fake dsh exploded\n')
+if (mode === 'inactive') process.stderr.write('dsh: warning: 1 entry did not activate\nllm-replay')
 if (mode === 'output') {
   const chunk = 'x'.repeat(512 * 1024)
   process.stdout.write(chunk)

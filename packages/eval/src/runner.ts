@@ -80,9 +80,10 @@ function message(error: unknown): string {
  * Build the per-trial overlay: plain-JSONL persistence, non-interactive
  * permissions, and the keyless replay plugin when recorded logs exist.
  * @param replay - the replay primary log and child logs, or undefined.
+ * @param model - the benchmark model identifier to expose on the replay route.
  * @returns the overlay YAML text.
  */
-function evalOverlay(replay: { file: string; childFiles: readonly string[] } | undefined): string {
+function evalOverlay(replay: { file: string; childFiles: readonly string[] } | undefined, model: string): string {
   const lines = [
     '- id: session-persistence-jsonl',
     '  config:',
@@ -95,14 +96,37 @@ function evalOverlay(replay: { file: string; childFiles: readonly string[] } | u
     '- id: approval',
     '  config:',
     '    policy: never',
+    '- id: permission',
+    '  config:',
+    '    defaultPreset: workspace-write',
   ]
   if (replay !== undefined) {
+    // A fresh headless profile has no replay row or dependency of its own.
+    // Prepared requests require a routed adapter. Fail closed if it cannot
+    // load, and keep title generation from consuming the first recorded call.
     lines.push(
-      '- id: llm-replay',
-      "  name: '@deepseek-ai/dsh-llm-replay'",
+      '- id: session-title-llm',
+      '  disabled: true',
+      '- id: llm-deepseek',
+      '  disabled: true',
+      '- id: llm-deepseek-account',
+      '  disabled: true',
+      '- id: llm-pi-ai',
+      '  disabled: true',
+      '- id: agent-default-model',
       '  config:',
-      `    file: ${JSON.stringify(replay.file)}`,
-      ...(replay.childFiles.length === 0 ? [] : [`    childFiles: ${JSON.stringify(replay.childFiles)}`]),
+      '    provider: eval-replay',
+      `    model: ${JSON.stringify(model)}`,
+      '- insert:',
+      '    - id: llm-replay',
+      `      name: ${JSON.stringify(import.meta.resolve('@deepseek-ai/dsh-llm-replay'))}`,
+      '      config:',
+      '        providers:',
+      '          - id: eval-replay',
+      '            models:',
+      `              - id: ${JSON.stringify(model)}`,
+      `        file: ${JSON.stringify(replay.file)}`,
+      ...(replay.childFiles.length === 0 ? [] : [`        childFiles: ${JSON.stringify(replay.childFiles)}`]),
     )
   }
   return `${lines.join('\n')}\n`
@@ -392,10 +416,9 @@ async function runCaseTrial(
     replay = { file: primary, childFiles: logs.slice(1) }
   }
   const overlayPath = join(trialDir, 'eval.cordis.yml')
-  const preset = requireActivation ? '- id: permission\n  config:\n    defaultPreset: workspace-write\n' : ''
   const observer = new URL('../shared/capture.js', import.meta.url).href
   const hook = '- insert:\n    - id: eval-capture\n      name: '+JSON.stringify(observer)+'\n'
-  await writeFile(overlayPath, evalOverlay(replay) + preset + hook, 'utf8')
+  await writeFile(overlayPath, evalOverlay(replay, benchmark.model) + hook, 'utf8')
   let outcome: SpawnOutcome
   try {
     outcome = await runCommand(
@@ -423,7 +446,7 @@ async function runCaseTrial(
     }
   }
   const tracePaths = await findSessionLogs(dshHome)
-  if (requireActivation && /\b(?:entry|entries) did not activate\b/u.test(outcome.stderr)) {
+  if ((requireActivation || replay !== undefined) && /\b(?:entry|entries) did not activate\b/u.test(outcome.stderr)) {
     return {
       caseId: caseValue.id, trial, status: 'error', tracePaths,
       error: 'DSH plugin activation failed: ' + outcome.stderr.slice(0, 2000),
@@ -446,6 +469,18 @@ async function runCaseTrial(
     loaded.sort((a, b) => a.trace.createdAt - b.trace.createdAt)
     // tracePaths.length > 0 above guarantees a non-empty loaded list.
     const primaryPath = loaded[0]!.path
+    // DSH may persist a failed turn even when the child produced a valid log.
+    // Do not score the missing answer or send it to a judge.
+    for (const { trace } of loaded) {
+      const end = trace.events.findLast(event => event.type === 'turn/end' || event.type === 'turn/start')
+      if (end?.type !== 'turn/end' || end.data.reason.kind !== 'completed') {
+        return {
+          caseId: caseValue.id, trial, status: 'error', tracePath: primaryPath, tracePaths,
+          error: end?.type === 'turn/end' ? `DSH turn ended with ${end.data.reason.kind}` : 'DSH incomplete turn',
+          exitCode: outcome.exitCode, timedOut: outcome.timedOut,
+        }
+      }
+    }
     const trace = mergeTraces(loaded.map(entry => entry.trace))
     const pricing = benchmark.pricing?.[benchmark.model]
     const metrics = computeMetrics(trace.events, pricing)

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.1 - 2027-01-02
+
+- Support DSH 0.4.0-rc.2 and 0.4.1-alpha.2 while keeping 0.3.0-rc.5 compatibility. The evaluation panel resolves the active installation's launcher, including the Windows Desktop archive.
+- Load the replay adapter from the plugin's dependencies and route recorded trials through it. Disable automatic titles and built-in live providers for these trials. Recorded tool calls may still execute.
+- Report replay activation failures and unfinished or failed turns as execution errors before grading. Apply the same check to child sessions and A/B runs.
+
 ## 0.6.0 - 2027-01-01
 
 ### Added

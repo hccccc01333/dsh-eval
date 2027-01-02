@@ -2,6 +2,8 @@
 
 [English](README.md) | 中文
 
+工作区使用 DSH `0.4.0-rc.2` 和 Cordis `4.3.0`。兼容 DSH `0.3.0-rc.5`，也已在 `0.4.1-alpha.2` 上验证命令行和离线回放。桌面端使用随应用提供的启动器。
+
 [![npm version](https://img.shields.io/npm/v/dsh-eval)](https://www.npmjs.com/package/dsh-eval)
 [![CI](https://github.com/hccccc01333/dsh-eval/actions/workflows/ci.yml/badge.svg)](https://github.com/hccccc01333/dsh-eval/actions/workflows/ci.yml)
 [![license](https://img.shields.io/github/license/hccccc01333/dsh-eval)](LICENSE)
@@ -31,7 +33,7 @@ V0.4 支持逐轮检查模型路由、插件状态和版本、Skill 与项目指
 
 在已加载 dsh-eval 的 DSH 会话中，点击 **评测 → Agent 评测**。选择 1 至 4 个配置，使用内置的 6 项任务或自己的行为测试集。先预览任务、检查条件和执行次数，确认后才会启动真实 DSH 进程。只想体验界面时，选择 **查看示例报告**。
 
-![Agent 评测中心，示例配置](https://raw.githubusercontent.com/hccccc01333/dsh-eval/v0.6.0/assets/agent-center.png)
+![Agent 评测中心，示例配置](https://raw.githubusercontent.com/hccccc01333/dsh-eval/v0.6.1/assets/agent-center.png)
 
 在任务明细中核对回答、工具调用和文件变化。面板按有效轮次计算通过率，执行异常单列。评测实验室还提供网页与代码验证、盲评、历史重放及配置对比。被动评测默认关闭。真实执行可能产生费用，请只运行可信任务和补丁，并妥善保存本地日志。
 
@@ -193,7 +195,7 @@ replay:
   dir: ./recorded
 ```
 
-该目录下每个 trial 一棵树，命名为 `<caseId>-<trial>/`，子日志与其并列：`recorded/fix-tests-001-1/session.v4.jsonl`。缺夹具会让该 trial 失败；`judge` 不能与 `replay` 出现在同一个 run 里。回放插件随 dsh 发布（已声明为 `@deepseek-ai/dsh-llm-replay` peer 依赖），0.3.x 的 harness 可直接挂载。
+该目录下每个 trial 一棵树，命名为 `<caseId>-<trial>/`，子日志与其并列：`recorded/fix-tests-001-1/session.v4.jsonl`。缺夹具会让该 trial 失败；`judge` 不能与 `replay` 出现在同一个 run 里。回放通过本地依赖 `@deepseek-ai/dsh-llm-replay` 加载录制记录。仅使用可信的回放文件，录制的工具调用可能实际执行。
 
 ## 离线重评分
 

@@ -7,9 +7,7 @@
 # tree and the published artifact honest. It also means a clone installs with
 # nothing but `pnpm install` — no harness junction, no symlink privileges.
 #
-# Replay runs (`replay.dir`) still need a `dsh` launcher built from harness
-# source, but that is a *runtime* dependency on the spawned command, not on this
-# workspace: pass it with `--dsh` or put it on PATH.
+# Replay uses the installed dsh launcher and the plugin's replay peer.
 #
 # For the rarer case of typechecking against harness *sources* instead of the
 # releases, `node scripts/harness-closure.mjs` prints the transitive
@@ -23,34 +21,3 @@ packages:
 # build-approval check does not fail installs over an undecided package.
 allowBuilds:
   koffi: false
-minimumReleaseAgeExclude:
-  - '@deepseek-ai/dsh-agent@0.3.0-rc.5'
-  - '@deepseek-ai/dsh-attachment@0.3.0-rc.5'
-  - '@deepseek-ai/dsh-brand@0.3.0-rc.5'
-  - '@deepseek-ai/dsh-cmdline@0.3.0-rc.5'
-  - '@deepseek-ai/dsh-commands@0.3.0-rc.5'
-  - '@deepseek-ai/dsh-compaction-image-offload@0.3.0-rc.5'
-  - '@deepseek-ai/dsh-compaction@0.3.0-rc.5'
-  - '@deepseek-ai/dsh-error@0.3.0-rc.5'
-  - '@deepseek-ai/dsh-llm-replay@0.3.0-rc.5'
-  - '@deepseek-ai/dsh-llm-retry@0.3.0-rc.5'
-  - '@deepseek-ai/dsh-llm@0.3.0-rc.5'
-  - '@deepseek-ai/dsh-scope@0.3.0-rc.5'
-  - '@deepseek-ai/dsh-session-data@0.3.0-rc.5'
-  - '@deepseek-ai/dsh-session-format-catalog@0.3.0-rc.5'
-  - '@deepseek-ai/dsh-session-format-v0-to-v1@0.3.0-rc.5'
-  - '@deepseek-ai/dsh-session-format-v1-to-v2@0.3.0-rc.5'
-  - '@deepseek-ai/dsh-session-format-v2-to-v3@0.3.0-rc.5'
-  - '@deepseek-ai/dsh-session-format-v3-to-v4@0.3.0-rc.5'
-  - '@deepseek-ai/dsh-session-format@0.3.0-rc.5'
-  - '@deepseek-ai/dsh-session-persistence-jsonl@0.3.0-rc.5'
-  - '@deepseek-ai/dsh-session-persistence@0.3.0-rc.5'
-  - '@deepseek-ai/dsh-session-projection@0.3.0-rc.5'
-  - '@deepseek-ai/dsh-session-store@0.3.0-rc.5'
-  - '@deepseek-ai/dsh-session@0.3.0-rc.5'
-  - '@deepseek-ai/dsh-system-prompt@0.3.0-rc.5'
-  - '@deepseek-ai/dsh-timeout@0.3.0-rc.5'
-  - '@deepseek-ai/dsh-typert-protocol@0.3.0-rc.5'
-  - '@deepseek-ai/dsh-util-crypto@0.3.0-rc.5'
-  - '@deepseek-ai/dsh-util-time@0.3.0-rc.5'
-  - '@deepseek-ai/dsh-util-values@0.3.0-rc.5'

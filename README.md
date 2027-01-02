@@ -9,10 +9,10 @@ Run the same benchmark cases against two DeepSeek Harness profiles. See which ca
 [![npm version](https://img.shields.io/npm/v/dsh-eval?style=flat-square)](https://www.npmjs.com/package/dsh-eval)
 [![GitHub release](https://img.shields.io/github/v/release/hccccc01333/dsh-eval?style=flat-square)](https://github.com/hccccc01333/dsh-eval/releases)
 [![CI](https://github.com/hccccc01333/dsh-eval/actions/workflows/ci.yml/badge.svg)](https://github.com/hccccc01333/dsh-eval/actions/workflows/ci.yml)
-[![tests](https://img.shields.io/badge/tests-565%20passed-brightgreen?style=flat-square)](https://github.com/hccccc01333/dsh-eval/actions/workflows/ci.yml)
+[![tests](https://img.shields.io/badge/tests-567%20passed-brightgreen?style=flat-square)](https://github.com/hccccc01333/dsh-eval/actions/workflows/ci.yml)
 [![license](https://img.shields.io/github/license/hccccc01333/dsh-eval?style=flat-square)](LICENSE)
 [![node](https://img.shields.io/node/v/dsh-eval?style=flat-square)](packages/eval/package.json)
-[![DSH](https://img.shields.io/badge/DSH-%5E0.3.0--rc.5-blue?style=flat-square)](packages/eval/package.json)
+[![DSH](https://img.shields.io/badge/DSH-0.4.0--rc.2-blue?style=flat-square)](packages/eval/package.json)
 [![platform](https://img.shields.io/badge/platform-Linux%20%7C%20Windows-lightgrey?style=flat-square)](https://github.com/hccccc01333/dsh-eval/actions/workflows/ci.yml)
 [![GitHub stars](https://img.shields.io/github/stars/hccccc01333/dsh-eval?style=flat-square&logo=github&logoColor=white)](https://github.com/hccccc01333/dsh-eval?tab=stargazers)
 [![GitHub forks](https://img.shields.io/github/forks/hccccc01333/dsh-eval?style=flat-square&logo=github&logoColor=white)](https://github.com/hccccc01333/dsh-eval/forks)
@@ -66,7 +66,7 @@ pnpm add dsh-eval
 dsh plugin --profile eval add dsh-eval
 ```
 
-The npm package targets the official `@deepseek-ai/*` releases (`^0.3.0-rc.5` peers), and this workspace resolves the same versions, so a clone builds against exactly what consumers install — no harness checkout to link:
+The workspace uses DSH `0.4.0-rc.2` and Cordis `4.3.0`. DSH `0.3.0-rc.5` remains supported. CLI validation and offline replay also passed on `0.4.1-alpha.2`. Desktop uses its bundled launcher.
 
 ```sh
 git clone https://github.com/hccccc01333/dsh-eval.git
@@ -151,7 +151,7 @@ Progress lines are bounded and control-character safe, every command refuses an 
 
 ## Status
 
-`dsh-eval@0.6.0` · 565 tests · 100% statement/branch/function/line coverage on `src` · typecheck clean · CI on Linux and Windows.
+`dsh-eval@0.6.1` · 567 tests · 100% statement/branch/function/line coverage on `src` · typecheck clean · CI on Linux and Windows.
 
 Installable since `0.3.1`: the `0.3.0` tarball omitted the runtime modules its entry imports, so every install failed with `ERR_MODULE_NOT_FOUND`. See [CHANGELOG.md](CHANGELOG.md).
 
@@ -242,14 +242,14 @@ packages/eval/    plugin bundle + CLI app + tests
 scripts/          harness-closure.mjs — optional local-harness workspace closure
 ```
 
-`dsh eval run` also takes `--trials`, `--concurrency`, `--dsh`, `--profile`, `--quiet` and `--allow-external-paths`; `dsh eval validate` accepts `--allow-external-paths` too, and `dsh eval import` takes `--case-id`. Third-party benchmarks are path-contained unless the trusted operator passes `--allow-external-paths`. Replay runs need a `dsh` built from harness source; everything else runs against the released peers.
+`dsh eval run` also takes `--trials`, `--concurrency`, `--dsh`, `--profile`, `--quiet` and `--allow-external-paths`; `dsh eval validate` accepts `--allow-external-paths` too, and `dsh eval import` takes `--case-id`. Third-party benchmarks are path-contained unless the trusted operator passes `--allow-external-paths`. Replay uses the installed launcher and the local `@deepseek-ai/dsh-llm-replay` peer. Use trusted recordings only, as tools can still run.
 
 ## Releasing
 
 Bump `version` in `packages/eval/package.json` and add a CHANGELOG section, then push a matching tag:
 
 ```sh
-git tag v0.6.0 && git push origin v0.6.0
+git tag v0.6.1 && git push origin v0.6.1
 ```
 
 `.github/workflows/release.yml` re-runs the gates and publishes to npm through **trusted publishing (OIDC)** with a provenance statement — no token on any machine. The npm Trusted Publisher entry (GitHub Actions, workflow `release.yml`) is already configured; every release from `0.5.0` onward has shipped this way. The account's second factor is a security key, so a long-lived token is neither stored nor needed.
@@ -262,7 +262,7 @@ changes), and the manual OIDC identity check.
 
 Issues and pull requests are welcome — bug reports, benchmark ideas, documentation fixes, and focused code changes alike.
 
-- **Bugs / feature requests:** open an [issue](https://github.com/hccccc01333/dsh-eval/issues) with the `dsh-eval` version (`dsh-eval@0.6.0`), Node version, `dsh --version`, and the command or YAML that triggered it.
+- **Bugs / feature requests:** open an [issue](https://github.com/hccccc01333/dsh-eval/issues) with the `dsh-eval` version (`dsh-eval@0.6.1`), Node version, `dsh --version`, and the command or YAML that triggered it.
 - **Pull requests:** open a PR against [`master`](https://github.com/hccccc01333/dsh-eval/commits/master). Run the same gates as CI before pushing:
 
   ```sh

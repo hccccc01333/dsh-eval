@@ -2,6 +2,8 @@
 
 English | [中文](README.zh.md)
 
+The workspace uses DSH `0.4.0-rc.2` and Cordis `4.3.0`. DSH `0.3.0-rc.5` remains supported. CLI validation and offline replay also passed on `0.4.1-alpha.2`. Desktop uses its bundled launcher.
+
 [![npm version](https://img.shields.io/npm/v/dsh-eval)](https://www.npmjs.com/package/dsh-eval)
 [![CI](https://github.com/hccccc01333/dsh-eval/actions/workflows/ci.yml/badge.svg)](https://github.com/hccccc01333/dsh-eval/actions/workflows/ci.yml)
 [![license](https://img.shields.io/github/license/hccccc01333/dsh-eval)](LICENSE)
@@ -29,7 +31,7 @@ Run `dsh --profile eval ab reviewed.json --a base.yml --b candidate.yml --out ex
 
 Open an active DSH session with the plugin enabled and choose **评测 → Agent 评测**. Compare one to four configurations using the six built-in tasks or a local behavior benchmark. Review the inputs, acceptance checks and execution count before confirming. Choose **查看示例报告** to explore a sample without calling a model.
 
-![Agent evaluation setup with sample configurations](https://raw.githubusercontent.com/hccccc01333/dsh-eval/v0.6.0/assets/agent-center.png)
+![Agent evaluation setup with sample configurations](https://raw.githubusercontent.com/hccccc01333/dsh-eval/v0.6.1/assets/agent-center.png)
 
 Inspect replies, tool calls and file changes for each trial. The panel reports execution errors separately and calculates pass rates over valid trials. The evaluation lab also supports browser and code checks, blind review, session replay and configuration comparisons. Passive evaluation is opt-in. Live runs can incur charges. Only run trusted tasks and patches, and keep raw traces and workspaces private.
 
@@ -318,9 +320,7 @@ replay:
 The directory holds one tree per trial named `<caseId>-<trial>/`, with child
 logs riding alongside: `recorded/fix-tests-001-1/session.v4.jsonl`. A missing
 fixture fails that trial, and `judge` cannot be combined with `replay` in one
-run. The replay plugin ships with the dsh release (declared as the
-`@deepseek-ai/dsh-llm-replay` peer dependency), so a 0.3.x harness mounts it
-directly. Trace paths are re-read from the
+run. The runner loads its local `@deepseek-ai/dsh-llm-replay` peer. Use trusted recordings only, as recorded tool calls can still execute. Trace paths are re-read from the
 report during re-judging and must be absolute `.jsonl` files inside `tempRoot`,
 so an edited report cannot make the judge ship an arbitrary local file to an
 LLM.
