@@ -25,7 +25,14 @@ test('desktop resolves the host CLI from its install anchor outside the plugin t
   await mkdir(cli, { recursive: true })
   await writeFile(join(cli, 'bin.js'), '')
   const desktop = { get: () => ({ installAnchor: join(otherRoot, 'package.json') }) }
-  expect(launcher({ ctx: desktop, config: {} })).toEqual([process.execPath, await realpath(join(cli, 'bin.js'))])
+  // Node 22 may preserve the Windows short name in TEMP (RUNNER~1).
+  // Compare the resolved files on both sides, keeping the argv check exact.
+  const checkCli = async () => {
+    const [node, script, ...args] = launcher({ ctx: desktop, config: {} })
+    expect([node, ...args]).toEqual([process.execPath])
+    expect(await realpath(script)).toBe(await realpath(join(cli, 'bin.js')))
+  }
+  await checkCli()
   expect(launcher({ ctx: desktop, config: { studioLauncher: ['custom'] } })).toEqual(['custom'])
   expect(() => launcher({ ctx: { get: () => ({ installAnchor: 'relative' }) }, config: {} })).toThrow()
   const scope = join(root, 'app.asar', 'dsh', 'node_modules', '@deepseek-ai')
@@ -34,7 +41,7 @@ test('desktop resolves the host CLI from its install anchor outside the plugin t
   expect(launcher({ ctx: packaged, config: {} })).toEqual([
     process.execPath, '--expose-internals', join(scope, 'dsh-desktop-host', 'lib', 'cli.js'),
   ])
-  expect(launcher({ ctx: desktop, config: {} })).toEqual([process.execPath, await realpath(join(cli, 'bin.js'))])
+  await checkCli()
 })
 
 async function setup() {
